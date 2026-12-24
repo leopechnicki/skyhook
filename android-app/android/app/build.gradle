@@ -60,8 +60,10 @@ android {
         // customiser (#30), account settings (#28), bot defence (#32),
         // moderation (#33), ad-free. 3 / "1.1.1" adds in-game account
         // deletion (Play User Data policy) and the review fixes of PR #34.
-        versionCode 3
-        versionName "1.1.1"
+        // 4 / "1.1.2" brings the clearer phone screens, the sign-in button
+        // on game over and the right tip after a side death.
+        versionCode 4
+        versionName "1.1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

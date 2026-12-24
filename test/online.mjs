@@ -273,8 +273,8 @@ const WRONG = 'the-one-somebody-else-guessed';
   /* The client copy has to agree with the server copy, or one of them is
      decoration. Both bounds are read straight out of the SQL. */
   const sql = fs.readFileSync(path.join(ROOT, 'supabase/schema.sql'), 'utf8');
-  check('client plausibility rule matches the SQL CHECK (500 + hooks * 450)',
-    sql.includes('score <= 500 + hooks * 450'));
+  check('client plausibility rule matches the SQL CHECK (500 + hooks * 330)',
+    (sql.match(/score <= 500 \+ hooks \* 330\)/g) || []).length === 2 && !/hooks \* 450/.test(sql));
   check('client rate rule matches the SQL CHECK (12 + seconds * 9)',
     sql.includes('hooks <= 12 + (duration_ms / 1000.0) * 9'));
 }
@@ -854,6 +854,11 @@ const WRONG = 'the-one-somebody-else-guessed';
     norm.includes('alter table public.profiles enable row level security'));
   check('insert is restricted to your own rows (with check user_id = auth.uid())',
     norm.includes('with check (user_id = auth.uid())'));
+  check('the tables behind the board are read by their owner only, column by column',
+    !/for select[^;]*using \(true\)/.test(norm) &&
+    !/grant select on public\.(scores|profiles)/.test(norm) &&
+    norm.includes('for select to authenticated using (user_id = auth.uid())') &&
+    norm.includes('for select to authenticated using (id = auth.uid())'));
   check('there is NO update policy on scores', !/create policy[^;]*for update[^;]*on public\.scores/.test(norm));
   check('there is NO delete policy on scores', !/create policy[^;]*for delete[^;]*on public\.scores/.test(norm));
   check('update and delete are revoked outright',
@@ -1837,6 +1842,8 @@ const WRONG = 'the-one-somebody-else-guessed';
     norm.includes('filter (where abs(v) <= ' + RV.core + ')'));
   check('SQL sample floor and ratio match the client',
     norm.includes('graded >= ' + RV.minGraded + ' and core >= ' + RV.ratio + ' * graded'));
+  check('SQL completeness rule matches the client',
+    norm.includes('listed < ' + RV.listed + ' * least(400, new.hooks - 1) - ' + RV.slack));
   check('SQL mismatch rule matches the client',
     norm.includes('new.hooks > n_rel + n_force + 1 or n_rel > n_in'));
   check('the review runs as a BEFORE INSERT trigger on scores',
@@ -1844,7 +1851,7 @@ const WRONG = 'the-one-somebody-else-guessed';
   check('the trigger, not the client, decides flagged',
     norm.includes('new.flagged := cardinality(reasons) > 0'));
   check('the public board excludes flagged runs',
-    /create or replace view public\.leaderboard[\s\S]*?where not s\.flagged[\s\S]*?;/.test(sql.toLowerCase()));
+    /create or replace function public\.leaderboard_rows\(\)[\s\S]*?where not s\.flagged[\s\S]*?\$\$;/.test(sql.toLowerCase()));
   check('the review queue is not served to the public roles',
     norm.includes('revoke all on public.scores_review_queue from anon, authenticated'));
   check('the daily cap exists and raises SKDAY',

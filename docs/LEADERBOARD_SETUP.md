@@ -203,7 +203,7 @@ synthetic, releases, and how far each release landed from the frame-perfect
 one). A database trigger reads it and either puts the run on the board or holds
 it for review. **A held run is never deleted and never refused** - it is saved,
 it just does not appear on the public board until you clear it. The player is
-told "saved - held for review, not on the board yet".
+told "Saved. Held for review, not on the board yet."
 
 A run is held when:
 
@@ -212,6 +212,7 @@ A run is held when:
 | `synthetic_input` | at least one input did not come from a real browser input event (a script's `dispatchEvent`, `__SKYHOOK.tap()`) |
 | `superhuman_timing` | over 25+ releases, 90%+ of the near-optimal ones landed within 8 ms of frame-perfect. The public `test/bot.js` does this on every run; humans do not (`test/botdef.mjs`) |
 | `telemetry_mismatch` | more hooks than releases, or more releases than inputs - not something the game can produce |
+| `telemetry_incomplete` | far fewer graded releases than the run has hooks. The game grades nearly every one (up to 400) |
 | `no_telemetry` | an older cached copy of the game, or a hand-made POST |
 | `telemetry_malformed` | telemetry that did not come from the game |
 

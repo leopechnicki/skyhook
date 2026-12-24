@@ -63,7 +63,7 @@ Add `?seed=123` to the URL to replay a deterministic layout.
 
 Open `index.html` in any modern browser. That's it.
 
-No build step, no dependencies, no server required. The game uses plain `<script>` tags (not ES modules) specifically so it works when opened directly from disk via `file://` protocol. All audio is synthesized at runtime via Web Audio API -- there are no asset files to load.
+No build step, no dependencies, no server required. The game uses plain `<script>` tags (not ES modules) specifically so it works when opened directly from disk via `file://` protocol. All audio is synthesized at runtime via Web Audio API -- there are no sound files to load. The only bundled assets the game draws with are its two fonts (28 kB); without them the system font takes over.
 
 ```
 # Option A: just double-click index.html
@@ -173,7 +173,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 |---|---|---|
 | `index.html` | 246 | Shell: canvas, ad slot, script loading |
 | `css/style.css` | 609 | Layout only (all game visuals are canvas-drawn) |
-| `js/utils.js` | 145 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
+| `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
+| `js/utils.js` | 148 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
 | `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
 | `js/rocket.js` | 592 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
@@ -192,11 +193,15 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
 | `test/moderation_db.mjs` | 290 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
+| `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
 | `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
 | `test/ship_ui.mjs` | 193 | The customiser panel in a real browser |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
+| `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
+| `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
+| `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
 Runtime dependencies: none. The dev dependencies are Playwright (browser tests) and PGlite (the moderation test's in-process Postgres).

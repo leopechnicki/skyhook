@@ -14,8 +14,8 @@
  *   D  visual commit     - degrees the drawn hull lags the true launch vector,
  *                          and ms until the ship has visibly committed
  *   E  lock-on latch     - the target lock is a binary event on the sim clock
- *   F  determinism       - a seeded tap schedule replays identically, and
- *                          identically at 60 Hz and 120 Hz
+ *   F  determinism       - a seeded tap schedule replays identically at every
+ *                          frame rate from 120 down to 10 fps
  *
  * Run:  node test/latency.mjs            (gate: exits non-zero on regression)
  *       node test/latency.mjs --report   (print the numbers, never fail)
@@ -95,6 +95,7 @@ function loadGame(root) {
     setRandom: (fn) => { source = fn; },
     K: {
       STEP_DEN: num(/var\s+STEP\s*=\s*1\s*\/\s*([0-9.]+)/, 'var STEP'),
+      MAX_TICKS: num(/var\s+MAX_TICKS\s*=\s*([0-9]+)/, 'var MAX_TICKS'),
       DEBOUNCE: num(/var\s+ACT_DEBOUNCE\s*=\s*([0-9.]+)/, 'var ACT_DEBOUNCE'),
       AIM_HALF: num(/var\s+AIM_HALF\s*=\s*([0-9.]+)/, 'var AIM_HALF'),
       HITSTOP: num(/if\s*\(tight\)\s*this\.hitstop\s*=\s*([0-9.]+)/, 'the tight-catch hitstop')
@@ -373,51 +374,84 @@ ok(cm.settleMs === 0, 'no post-tap swing-in', cm.settleMs.toFixed(1) + ' ms');
  * any refresh rate.
  * ====================================================================== */
 
-function hashRun(seed, schedule, ticksPerFrame) {
+/* A tap can only be delivered between two frames, so a schedule is only
+   playable at a frame rate if every tap falls on one of its frame starts.
+   Taps that do not are COUNTED, never silently skipped: this harness used to
+   drop them, and the shorter run it then played was reported as the game
+   being non-deterministic at low frame rates (issue #23). */
+function hashRun(seed, schedule, ticksPerFrame, endMultiple) {
   const g = newRun(seed);
   const h = crypto.createHash('sha1');
   const want = new Set(schedule);
-  const dt = STEP * ticksPerFrame;
-  let t = 0;
-  const cap = Math.max.apply(null, schedule.concat([0])) + 600;
+  /* The hair on top keeps a frame at exactly `ticksPerFrame` ticks: k * STEP
+     minus k times STEP is not always zero in floating point, and a tick that
+     slips into the next frame would move a tap, not test the game. */
+  const dt = STEP * ticksPerFrame + 1e-9;
+  let t = 0, delivered = 0, ticks = 0;
+  /* Hashed on every sim tick, from inside the loop. What a frame happens to
+     see of the run depends on the frame rate; the run itself must not. */
+  const realTick = g._tick;
+  g._tick = function () {
+    realTick.call(g);
+    ticks++;
+    const s = g.snapshot();
+    h.update(JSON.stringify([s.state, s.simTime, s.score, s.hooks, s.combo, s.altitude,
+      s.mode, s.px, s.py, s.ang, s.r, s.dir, s.speed, s.predict]));
+  };
+  /* Rounded up so both sides of a comparison stop on the same tick. */
+  const cap = Math.ceil((Math.max.apply(null, schedule.concat([0])) + 600) / endMultiple) * endMultiple;
   while (t < cap) {
-    if (want.has(t)) g.action();
+    if (want.has(t)) { g.action(); delivered++; }
     g.update(dt);
     t += ticksPerFrame;
-    /* Sample on EVEN tick boundaries only. A 60 Hz driver can only observe the
-       world every 2 ticks; hashing every tick at 120 Hz would compare two
-       different sampling rates and call the game non-deterministic when the
-       only thing that differed was how often we looked. */
-    if (t % 2 === 0) {
-      const s = g.snapshot();
-      h.update(JSON.stringify([s.state, s.simTime, s.score, s.hooks, s.combo, s.altitude,
-        s.mode, s.px, s.py, s.ang, s.r, s.dir, s.speed, s.predict]));
-    }
     if (g.state !== 'playing') break;
   }
-  return { hash: h.digest('hex'), ticks: t, score: g.score, hooks: g.hooks, state: g.state };
+  return { hash: h.digest('hex'), ticks: ticks, score: g.score, hooks: g.hooks, state: g.state,
+    delivered: delivered };
 }
 
-/* Record a real expert tap schedule, snapped to EVEN tick indices so the same
-   schedule is expressible at 60 Hz (2 ticks/frame) and at 120 Hz (1). */
-const schedule = (function record() {
-  const g = newRun(123);
+/* Record a real expert tap schedule with every tap on a frame start at
+   `every` ticks a frame, so the same schedule is playable there and at 120 Hz. */
+function record(seed, every) {
+  const g = newRun(seed);
   const out = [];
   for (let t = 0; t < 3600 && g.state === 'playing'; t++) {
-    if (t % 2 === 0 && expertWouldRelease(g, STEP)) { g.action(); out.push(t); }
+    if (t % every === 0 && expertWouldRelease(g, STEP)) { g.action(); out.push(t); }
     tick(g);
   }
   return out;
-}());
+}
 
-const a = hashRun(123, schedule, 1);
-const b = hashRun(123, schedule, 1);
-const c = hashRun(123, schedule, 2);
+const schedule = record(123, 2);
+const a = hashRun(123, schedule, 1, 2);
+const b = hashRun(123, schedule, 1, 2);
+const c = hashRun(123, schedule, 2, 2);
 note('seed 123 schedule', schedule.length + ' taps, ' + a.ticks + ' ticks, score ' + a.score
   + ', ' + a.hooks + ' hooks, ended ' + a.state);
 ok(a.hash === b.hash, 'seed 123 replays byte-identically', a.hash.slice(0, 12));
 ok(a.hash === c.hash, 'seed 123 is identical at 120 Hz and 60 Hz (fixed-step contract holds)',
   a.hash.slice(0, 12) + ' vs ' + c.hash.slice(0, 12));
+
+/* Every frame rate the loop still plays at full speed: 1..MAX_TICKS ticks a
+   frame is 120 down to 10 fps (issue #23). */
+{
+  const diverged = [], undelivered = [];
+  let runs = 0, taps = 0;
+  for (let k = 1; k <= K.MAX_TICKS; k++) {
+    for (const seed of [123, 4242, 1, 99991, 777777]) {
+      const sched = record(seed, k);
+      const slow = hashRun(seed, sched, k, k), full = hashRun(seed, sched, 1, k);
+      runs++; taps += sched.length;
+      if (slow.delivered !== sched.length || full.delivered !== sched.length) undelivered.push(k + ':' + seed);
+      if (slow.hash !== full.hash || slow.ticks !== full.ticks) diverged.push(k + ':' + seed);
+    }
+  }
+  note('frame-rate sweep', runs + ' runs, 1 to ' + K.MAX_TICKS + ' ticks a frame, ' + taps + ' taps');
+  ok(taps >= runs * 5 && undelivered.length === 0, 'the sweep delivers every tap it scheduled',
+    undelivered.length ? 'lost some at ' + undelivered.join(' ') : taps + ' taps');
+  ok(diverged.length === 0, 'the same taps give the same run from 120 down to 10 fps',
+    diverged.length ? 'diverged at ' + diverged.join(' ') : runs + ' runs');
+}
 
 /* ---- verdict ----------------------------------------------------------- */
 

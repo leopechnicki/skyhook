@@ -70,6 +70,12 @@ jobs:
       - name: Input latency gate
         run: node test/latency.mjs
 
+      # The game-over screen teaches one correction per death. It has to be
+      # about the body the ship actually left, read off the drawn text over
+      # hundreds of seeded runs. Pure Node, a few seconds.
+      - name: Death tip matches the launch
+        run: node test/death_tip.mjs
+
       # The account layer's wire protocol, in a vm sandbox with a scripted
       # fetch - no browser, no network, under a second. The first assertions
       # it makes are the ones that matter most: with no js/config.js the game
@@ -98,6 +104,9 @@ jobs:
       # a ban hides and blocks, unban restores, delete removes, all audited.
       - name: Moderation (admin ban / unban / delete on Postgres)
         run: node test/moderation_db.mjs
+
+      - name: Access gate (public board, owner-only tables, on a real Postgres)
+        run: node test/access_db.mjs
 
       # A player deleting their OWN account (schema.sql section 12, Google
       # Play's in-app deletion rule), on the same PGlite stand-in: own account
@@ -238,6 +247,15 @@ jobs:
       # over -> RETRY flies it; space/Esc never resume under the panel.
       - name: Customise mid-session (pause + game over doors)
         run: node test/ship_access.mjs
+      # "Sign in" on the title and on game over used to be text: a tap on it
+      # started a run. Real taps on the canvas: the form opens, no run starts,
+      # the parked run is sent afterwards, a tap elsewhere retries at once.
+      - name: Sign-in button (title + game over)
+        run: node test/signin_button.mjs
+      # Every button at least 44 px, every word at least 11 px, no panel button
+      # off the screen, at 360x640, 390x844 and 1280x900.
+      - name: Still screens and panels, measured
+        run: node test/screens.mjs
       - name: Leaderboard UI (incl. dead-backend fallback)
         run: node test/leaderboard_ui.mjs
 

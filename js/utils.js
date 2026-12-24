@@ -18,6 +18,9 @@
     return b + (a - b) * Math.pow(2, -dt / half);
   };
 
+  /* 12345 -> 12,345. Always a comma: the game's words are English too. */
+  SK.num = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); };
+
   SK.hypot = function (x, y) { return Math.sqrt(x * x + y * y); };
 
   /* Deterministic PRNG (mulberry32) so runs can be reproduced with ?seed=N. */

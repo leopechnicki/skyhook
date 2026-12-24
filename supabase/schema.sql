@@ -76,9 +76,9 @@ create unique index if not exists profiles_username_lower_key
 -- hands out UPDATE on `username` and on nothing else, and the trigger in
 -- section 5 sets both itself: `username_changed_at` is when the player's
 -- current 24-hour rename window opened and `username_changes` is how many
--- renames it has used. They are readable, like every other column on this
--- table - none of it is a secret - but nothing in the client reads them today;
--- the limit is enforced, and reported, by the trigger alone.
+-- renames it has used. No client role can read them (section 6) and nothing
+-- in the client asks for them; the limit is enforced, and reported, by the
+-- trigger alone.
 alter table public.profiles
   add column if not exists username_changed_at timestamptz;
 alter table public.profiles
@@ -108,12 +108,11 @@ create table if not exists public.scores (
   -- Scoring in js/game.js: a hook pays round((tight ? 15 : 8) * combo *
   -- (1 + (mass - 1) * 0.22)), with combo capped at 9 and the deepest star mass
   -- around 4.2 -> ~230 points is the best single hook the game can pay. Shards
-  -- add 25 * max(1, floor(combo * 0.5)) -> at most 100, and a shard is spawned
-  -- per body, so it cannot outrun the hook count either. 450 per hook plus a
-  -- 500 floor is roughly double the theoretical ceiling: generous enough that
-  -- no honest run is ever rejected, tight enough that a submitted 999999999
-  -- with 3 hooks is.
-  constraint scores_score_plausible check (score <= 500 + hooks * 450),
+  -- add 25 * max(1, floor(combo * 0.5)) -> at most 100, and at most one shard
+  -- is spawned per body. 230 + 100 = 330 per hook, plus a 500 floor. A real
+  -- run averages well under 210 per hook even when every catch is tight
+  -- (test/botdef.mjs measures it), so no honest run comes near the line.
+  constraint scores_score_plausible check (score <= 500 + hooks * 330),
 
   -- The release debounce (ACT_DEBOUNCE) is 0.12 s of SIM time, so nine hooks
   -- per second is already past what the input path can produce. Plus a 12-hook
@@ -134,6 +133,12 @@ create index if not exists scores_score_idx
 alter table public.scores add column if not exists telemetry    jsonb;
 alter table public.scores add column if not exists flagged      boolean not null default false;
 alter table public.scores add column if not exists flag_reasons text[]  not null default '{}';
+
+-- The ceiling above, restated for a project whose table already exists: the
+-- CREATE TABLE is skipped there, so the constraint has to be replaced by name.
+alter table public.scores drop constraint if exists scores_score_plausible;
+alter table public.scores add constraint scores_score_plausible
+  check (score <= 500 + hooks * 330);
 
 -- The client sends at most 400 release offsets - a few KB. Anything much
 -- bigger did not come from the game and is not worth storing.
@@ -230,6 +235,11 @@ create trigger scores_rate_limit_trg
 --                       spread - already a ~10k-point player - tops out at
 --                       0.84; documented human coincidence-timing spread is
 --                       20-40 ms. test/botdef.mjs pins both numbers.
+--   telemetry_incomplete  every hook after the first follows a release, and the
+--                       game grades nearly all of them (up to 400): modelled
+--                       players of every skill, tutorial runs and marathon
+--                       runs fall short by 4 at most. The rule leaves room for
+--                       6 plus a quarter of the run. test/botdef.mjs pins it.
 --   no_telemetry        a run without it is either a client older than this
 --                       file or a hand-made POST. Held for review, not refused.
 --
@@ -259,6 +269,7 @@ declare
   n_force numeric;
   graded  integer := 0;
   core    integer := 0;
+  listed  integer := 0;
 begin
   if tel is null or jsonb_typeof(tel) <> 'object' then
     reasons := array_append(reasons, 'no_telemetry');
@@ -270,8 +281,9 @@ begin
       n_force := coalesce((tel ->> 'forced')::numeric, 0);
 
       select count(*) filter (where abs(v) <= 6),
-             count(*) filter (where abs(v) <= 1)
-        into graded, core
+             count(*) filter (where abs(v) <= 1),
+             count(v)
+        into graded, core, listed
         from (select (e #>> '{}')::numeric as v
                 from jsonb_array_elements(coalesce(tel -> 'off', '[]'::jsonb)) e
                limit 400) x;
@@ -281,6 +293,9 @@ begin
       end if;
       if new.hooks > n_rel + n_force + 1 or n_rel > n_in then
         reasons := array_append(reasons, 'telemetry_mismatch');
+      end if;
+      if listed < 0.75 * least(400, new.hooks - 1) - 6 then
+        reasons := array_append(reasons, 'telemetry_incomplete');
       end if;
       if graded >= 25 and core >= 0.9 * graded then
         reasons := array_append(reasons, 'superhuman_timing');
@@ -522,17 +537,19 @@ create trigger profiles_rename_guard_trg
 alter table public.profiles enable row level security;
 alter table public.scores   enable row level security;
 
--- profiles: the world may read display names (that is what a leaderboard is).
+-- profiles: a player reads their own row. The world reads display names from
+-- the leaderboard (section 7), which hands out chosen columns and no ids.
 -- A signed-in user may create their own row - which normally the trigger in
 -- section 4 already did - may rename themselves, and may never touch anyone
 -- else's row. There is no DELETE policy, so deleting a profile is denied to
 -- everyone; an account goes away by deleting the auth.users row, which
 -- cascades.
 drop policy if exists profiles_public_read on public.profiles;
-create policy profiles_public_read
+drop policy if exists profiles_read_own on public.profiles;
+create policy profiles_read_own
   on public.profiles for select
-  to anon, authenticated
-  using (true);
+  to authenticated
+  using (id = auth.uid());
 
 drop policy if exists profiles_insert_own on public.profiles;
 create policy profiles_insert_own
@@ -558,14 +575,16 @@ create policy profiles_update_own
   using (id = auth.uid())
   with check (id = auth.uid());
 
--- scores: public read (the board), own-row insert, and that is the entire
--- surface. The absence of UPDATE/DELETE policies is the feature - under RLS,
--- no policy means no permission, including for the row's own author.
+-- scores: own-row read, own-row insert, and that is the entire surface. The
+-- public board is section 7, not this table. The absence of UPDATE/DELETE
+-- policies is the feature - under RLS, no policy means no permission,
+-- including for the row's own author.
 drop policy if exists scores_public_read on public.scores;
-create policy scores_public_read
+drop policy if exists scores_read_own on public.scores;
+create policy scores_read_own
   on public.scores for select
-  to anon, authenticated
-  using (true);
+  to authenticated
+  using (user_id = auth.uid());
 
 drop policy if exists scores_insert_own on public.scores;
 create policy scores_insert_own
@@ -586,9 +605,18 @@ create policy scores_insert_not_banned
 -- Table grants, stated explicitly rather than inherited from whatever the
 -- project's default privileges happen to be. RLS decides WHICH rows; these
 -- decide which verbs exist at all.
-grant select on public.profiles to anon, authenticated;
+--
+-- Reads are granted by COLUMN. The game asks for its own username, for its own
+-- ship paint (granted in section 9, where those columns are created) and for
+-- `flagged` on the run it has just inserted, so it can say "held for review".
+-- Bookkeeping columns are for the owner. The revoke comes first: a project
+-- that once held a table-wide grant keeps it until it is taken back.
+revoke all on public.profiles from anon, authenticated;
+revoke all on public.scores   from anon, authenticated;
+grant select (id, username, created_at) on public.profiles to authenticated;
 grant insert on public.profiles to authenticated;
-grant select on public.scores   to anon, authenticated;
+grant select (id, user_id, score, hooks, altitude, duration_ms, created_at, flagged)
+  on public.scores to authenticated;
 grant insert on public.scores   to authenticated;
 
 -- Make the "no UPDATE/DELETE" rule explicit at the grant layer too, so a
@@ -609,15 +637,21 @@ grant update (username) on public.profiles to authenticated;
 -- ---------------------------------------------------------------------------
 -- 7. The public board
 -- ---------------------------------------------------------------------------
--- One row per player (their best run), ranked. security_invoker = on means the
--- view runs with the CALLER's permissions and therefore obeys the RLS policies
--- above instead of quietly bypassing them - the pattern Supabase's own linter
--- asks for. Columns are chosen by hand: username, the run, the date. No email,
--- no user id, no auth metadata.
+-- One row per player (their best run), ranked. The tables behind it are closed
+-- to the public (section 6), so the board is computed by a SECURITY DEFINER
+-- function that takes no argument and returns columns chosen by hand:
+-- username, the run, the date. No email, no user id, no auth metadata, no
+-- review data. The view on top keeps the address every client reads
+-- (/rest/v1/leaderboard) and still runs as the caller.
 
-create or replace view public.leaderboard
-with (security_invoker = on)
-as
+create or replace function public.leaderboard_rows()
+returns table (rank bigint, username text, score integer, hooks integer,
+               altitude integer, created_at timestamptz)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
 select
   row_number() over (order by b.score desc, b.created_at asc) as rank,
   p.username,
@@ -639,7 +673,19 @@ from (
 ) b
 join public.profiles p on p.id = b.user_id
 order by b.score desc, b.created_at asc;
+$$;
 
+revoke execute on function public.leaderboard_rows() from public;
+grant  execute on function public.leaderboard_rows() to anon, authenticated;
+
+create or replace view public.leaderboard
+with (security_invoker = on)
+as
+select rank, username, score, hooks, altitude, created_at
+  from public.leaderboard_rows()
+ order by rank;
+
+revoke all on public.leaderboard from anon, authenticated;
 grant select on public.leaderboard to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -647,12 +693,15 @@ grant select on public.leaderboard to anon, authenticated;
 -- ---------------------------------------------------------------------------
 -- Computing "where am I?" client-side would mean downloading the whole board.
 -- This answers it in one round trip and returns null for a signed-out caller.
+-- SECURITY DEFINER because a signed-out caller has no grant on profiles and
+-- must still get "nothing" rather than an error; it only ever looks up
+-- auth.uid().
 
 create or replace function public.my_rank()
 returns table (rank bigint, score integer, username text)
 language sql
 stable
-security invoker
+security definer
 set search_path = public, pg_temp
 as $$
   select l.rank, l.score, l.username
@@ -734,6 +783,10 @@ alter table public.profiles
   add column if not exists ship_window text,
   add column if not exists ship_body   text,
   add column if not exists ship_fire   text;
+
+-- A player reads their own ship (the row is limited by section 6).
+grant select (ship_nose, ship_window, ship_body, ship_fire)
+  on public.profiles to authenticated;
 
 alter table public.profiles drop constraint if exists profiles_ship_nose_allowed;
 alter table public.profiles drop constraint if exists profiles_ship_window_allowed;

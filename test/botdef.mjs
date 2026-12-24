@@ -20,6 +20,7 @@
  *   - the bot is flagged superhuman_timing on (nearly) every run
  *   - no modelled human at >= 12 ms spread is flagged, on any run
  *   - no run the game actually produced trips telemetry_mismatch
+ *   - no genuine run trips telemetry_incomplete, or comes near its allowance
  *   - input the game did not receive as a trusted event is counted as synthetic
  *
  * Run:  node test/botdef.mjs
@@ -135,9 +136,11 @@ function play(seed, sdMs, opts) {
   source = mulberry32(seed ^ 0x5eed);
   const gauss = gaussFrom(mulberry32(seed * 7919 + 17));
   const g = new SK.Game();
-  g.skipTutorial(false);
+  if (!opts.tutorial) g.skipTutorial(false);
   g.start(seed);
-  const tap = () => { if (opts.trusted !== false) g.inputTrusted = true; g.action(); };
+  const tap = () => {
+    if (opts.burnout && g.player.node && g.player.node.type === 'decay') return;
+    if (opts.trusted !== false) g.inputTrusted = true; g.action(); };
 
   let planNode = null, plan = null, ticks = 0;
   while (g.state === 'playing' && ticks < maxS / STEP) {
@@ -228,6 +231,36 @@ ok(h8 > h30 * 3, 'timing precision drives score (8 ms player out-scores 30 ms pl
 const mism = allRuns.filter(r => r.reasons.includes('telemetry_mismatch')).length;
 ok(mism === 0, 'no genuine run trips telemetry_mismatch', mism + '/' + allRuns.length);
 ok(allRuns.every(r => r.telemetry.off.length <= 400), 'offsets are capped at 400 per run');
+
+/* telemetry_incomplete: the game grades nearly every release, so a genuine run
+   lists nearly as many offsets as it has hooks. Measured on the widest set of
+   players this harness can model: clumsy, precise, with the tutorial, and
+   letting every amber planet burn out instead of tapping. The gate is on the
+   MARGIN, not only on the flag, so a change to the grading shows up here
+   before it starts holding real runs. */
+{
+  const odd = [];
+  for (const s of SEEDS) {
+    odd.push(play(s, 45), play(s, 90), play(s, 60, { tutorial: true }), play(s, 45, { tutorial: true }),
+      play(s, 12, { burnout: true }));
+  }
+  odd.push(play(2001, 4, { maxS: 900 }), play(2002, null, { maxS: 900 }));
+  const every = [...allRuns, ...odd];
+  const inc = every.filter(r => r.reasons.includes('telemetry_incomplete')).length;
+  const short = Math.max(...every.map(r => Math.min(400, r.hooks - 1) - r.telemetry.off.length));
+  ok(odd.some(r => r.hooks > 401), 'the set includes a run longer than the offset cap',
+    'longest ' + Math.max(...odd.map(r => r.hooks)) + ' hooks');
+  ok(inc === 0, 'no genuine run trips telemetry_incomplete', inc + '/' + every.length);
+  ok(short <= SK.Online.REVIEW.slack, 'every genuine run is inside the fixed allowance alone', 'worst shortfall ' + short);
+  const rate = Math.max(...every.filter(r => r.hooks >= 5).map(r => (r.score - 500) / r.hooks));
+  ok(rate < 330 * 0.75, 'no genuine run comes near the points-per-hook ceiling', 'best ' + rate.toFixed(0) + ' of 330');
+  const human = play(2003, 20);
+  const listOf = n => ({ score: 1000, hooks: 101,
+    telemetry: { v: 1, hz: 120, n: 120, syn: 0, rel: 101, miss: 0, forced: 0, off: Array(n).fill(0).map((_, i) => i % 9 + 2) } });
+  ok(human.reasons.length === 0 && SK.Online.reviewRun(listOf(95)).length === 0 &&
+     SK.Online.reviewRun(listOf(60)).includes('telemetry_incomplete'),
+    'a run that lists far fewer releases than hooks is held for review');
+}
 
 /* ---- D. trusted vs synthetic input ------------------------------------- */
 
