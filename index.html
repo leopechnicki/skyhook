@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060713">
 <meta name="description" content="SKYHOOK - a one-touch neon climbing arcade game. Fly a rocket, orbit planets and stars, release to climb. How high can you get?">
 <link rel="canonical" href="https://skyhookplay.com/">
@@ -28,12 +28,15 @@
 <div id="app">
 
   <!-- ===== GAME STAGE ===== -->
-  <div id="stage">
+  <main id="stage">
+    <!-- What a slow connection sees until the first frame. The canvas is opaque
+         and covers it from then on. -->
+    <h1 class="boot">SKYHOOK</h1>
     <canvas id="game" width="480" height="880" aria-label="Skyhook game canvas" role="img"></canvas>
     <noscript>
       <p class="noscript">SKYHOOK needs JavaScript enabled to run.</p>
     </noscript>
-  </div>
+  </main>
 
   <!-- =========================================================
        AD SLOT  -  INACTIVE / HIDDEN BY DEFAULT
@@ -79,43 +82,60 @@
       </div>
 
       <section id="ol-board" class="ol-view">
-        <p id="ol-account" class="ol-account"></p>
-        <!-- The account line said "Signed in as leo" and stopped there, so
-             the only thing a signed-in player could do with their account was
-             leave it. These are the way in to changing the name on the
-             board and the password behind it, and to deleting the account
-             (Google Play requires that in-app). They are hidden by
-             js/ui_online.js whenever they would not work - signed out, and
-             during a run - because a link that cannot do its job should not
-             be drawn. -->
-        <div class="ol-account-links" id="ol-account-links" hidden>
-          <button type="button" id="ol-edit-name" class="ol-link">Change username</button>
-          <button type="button" id="ol-edit-password" class="ol-link">Change password</button>
-          <button type="button" id="ol-delete-account" class="ol-link is-danger">Delete account</button>
+        <div class="ol-who">
+          <p id="ol-account" class="ol-account"></p>
+          <button type="button" id="ol-signout" class="ol-link" hidden>Sign out</button>
         </div>
-        <!-- "Delete account" only opens this question; nothing is sent until
-             the red button is pressed (Google Play's in-app deletion rule,
-             supabase/schema.sql section 12). -->
-        <div id="ol-delete-confirm" class="ol-modbar ol-delete-confirm" role="group"
+        <!-- "Delete account" only opens this question, which takes the place of
+             the board; nothing is sent until the red button is pressed (Google
+             Play's in-app deletion rule, supabase/schema.sql section 12). -->
+        <div id="ol-delete-confirm" class="ol-delete-confirm" role="group"
              aria-labelledby="ol-delete-q" hidden>
-          <p id="ol-delete-q" class="ol-modq">Delete your account for good? Your
-            username, your sign-in and every score you have on the board will be
-            deleted. Your best score and the ship paint saved on this device stay.
-            This cannot be undone.</p>
-          <button type="button" id="ol-delete-keep" class="ol-modbtn">KEEP MY ACCOUNT</button>
-          <button type="button" id="ol-delete-yes" class="ol-modbtn is-danger">YES, DELETE MY ACCOUNT</button>
+          <div id="ol-delete-q" class="ol-delete-q">
+            <p><strong>Delete your account for good?</strong></p>
+            <p>Your username, your sign-in and every score you have on the board
+              will be deleted.</p>
+            <p>Your best score and the ship paint saved on this device stay.</p>
+            <p>This cannot be undone.</p>
+          </div>
+          <button type="button" id="ol-delete-keep" class="ol-btn ol-btn-primary">KEEP MY ACCOUNT</button>
+          <button type="button" id="ol-delete-yes" class="ol-btn is-danger">YES, DELETE MY ACCOUNT</button>
         </div>
-        <ol id="ol-list" class="ol-list"></ol>
+        <!-- Focusable, so the arrow keys can scroll it. -->
+        <ol id="ol-list" class="ol-list" tabindex="0" aria-label="Scores"></ol>
+        <canvas id="ol-art" class="ol-art" aria-hidden="true" hidden></canvas>
         <p id="ol-board-msg" class="ol-msg" role="status" aria-live="polite"></p>
         <p id="ol-myrank" class="ol-myrank"></p>
         <div class="ol-actions">
+          <button type="button" id="ol-retry" class="ol-btn ol-btn-primary" hidden>TRY AGAIN</button>
+          <button type="button" id="ol-done" class="ol-btn ol-btn-primary" hidden>BACK TO GAME</button>
           <button type="button" id="ol-signin" class="ol-btn ol-btn-primary">SIGN IN / CREATE ACCOUNT</button>
-          <button type="button" id="ol-signout" class="ol-btn" hidden>SIGN OUT</button>
+          <!-- The account line said "Signed in as leo" and stopped there, so
+               the only thing a signed-in player could do with their account was
+               leave it. These are the way in to changing the name on the
+               board and the password behind it, and to deleting the account
+               (Google Play requires that in-app). They are hidden by
+               js/ui_online.js whenever they would not work - signed out, and
+               during a run - because a link that cannot do its job should not
+               be drawn. -->
+          <div class="ol-account-links" id="ol-account-links" hidden>
+            <button type="button" id="ol-edit-name" class="ol-link">Change name</button>
+            <button type="button" id="ol-edit-password" class="ol-link">New password</button>
+            <button type="button" id="ol-delete-account" class="ol-link is-danger">Delete account</button>
+          </div>
         </div>
       </section>
 
       <section id="ol-auth" class="ol-view" hidden>
-        <button type="button" id="ol-google" class="ol-btn ol-btn-google">Continue with Google</button>
+        <button type="button" id="ol-google" class="ol-btn ol-btn-google">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
         <p class="ol-or"><span>or</span></p>
 
         <form id="ol-form" novalidate autocomplete="on">
@@ -162,12 +182,13 @@
             <input type="password" id="ol-password2" name="new-password"
                    autocomplete="new-password" placeholder="at least 8 characters">
           </div>
+          <!-- Between the boxes and the button: next to what has to change. -->
+          <p id="ol-auth-msg" class="ol-msg" role="alert"></p>
           <button type="submit" id="ol-submit" class="ol-btn ol-btn-primary">SIGN IN</button>
         </form>
 
-        <p id="ol-auth-msg" class="ol-msg" role="alert"></p>
         <div class="ol-links">
-          <button type="button" id="ol-toggle" class="ol-link">Create an account</button>
+          <button type="button" id="ol-toggle" class="ol-link">Create account</button>
           <!-- The way out of the dead end. Before this existed, a player who
                had forgotten their password had NO route back into their
                account from anywhere in the game: the only answers the form
@@ -175,7 +196,14 @@
                account", and both of them end the conversation. js/ui_online.js
                hides this outside SIGN IN, where it would be noise. -->
           <button type="button" id="ol-forgot" class="ol-link">Forgot password?</button>
-          <button type="button" id="ol-back" class="ol-link">Back to leaderboard</button>
+          <button type="button" id="ol-back" class="ol-link">Back</button>
+        </div>
+        <div class="ol-fine">
+          <p>No ads, no tracking. We keep your email, your username and your runs.
+            <span class="ol-maker">An independent game from Krakow, Poland.</span>
+            <!-- The full address: the Android app and a local copy have no
+                 privacy.html of their own. -->
+            <a class="ol-link" href="https://skyhookplay.com/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
         </div>
       </section>
     </div>

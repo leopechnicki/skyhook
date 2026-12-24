@@ -17,7 +17,8 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.woff': 'font/woff'
 };
 
 const NAMES = ['nova_kite', 'orbitfox', 'tinycomet', 'pixelmoth', 'zed_01', 'lowgravity', 'starling',

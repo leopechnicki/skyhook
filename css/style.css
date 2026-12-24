@@ -1,10 +1,34 @@
 /* SKYHOOK - layout only. All game visuals are drawn on the canvas. */
 
+/* The display face: the name, headings, buttons and numbers, here and on the
+   canvas (js/game.js). Oxanium ExtraBold by Severin Meyer, SIL Open Font
+   License (css/fonts/OFL.txt), cut down to the letters the game writes. */
+@font-face {
+  font-family: Oxanium;
+  src: url(fonts/oxanium-800.woff) format("woff");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Barlow;
+  src: url(fonts/barlow-500.woff) format("woff");
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Barlow;
+  src: url(fonts/barlow-600.woff) format("woff");
+  font-weight: 600 700;
+  font-display: swap;
+}
+
 :root {
   --bg: #060713;
   --bg-2: #0a0c1e;
   --cyan: #35e6ff;
   --ad-h: 54px;
+  --text: Barlow, "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --display: Oxanium, "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -15,7 +39,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: #cfe9ff;
-  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--text);
   overflow: hidden;
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
@@ -50,7 +74,28 @@ body {
   justify-content: center;
 }
 
+/* Until the first frame; then the canvas covers it. */
+.boot {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  margin: -24px 0 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 48px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: #dff0ff;
+}
+
+/* A page zoomed in from a panel must be able to zoom out over the game. */
+.is-zoomed body,
+.is-zoomed #game { touch-action: manipulation; }
+
 #game {
+  position: relative;
   display: block;
   touch-action: none;
   border-radius: 10px;
@@ -61,6 +106,25 @@ body {
     0 18px 60px rgba(0, 0, 0, 0.65);
   image-rendering: auto;
 }
+/* A phone is taller than the game: the sky goes on above and below it instead
+   of the game standing in a frame. */
+@media (max-aspect-ratio: 480/881) {
+  #app { background: linear-gradient(180deg, #04050e 0%, #060816 10%, #060816 40%, #04050e 88%); }
+  #game { border-radius: 0; box-shadow: none; }
+  /* The last few lines of the game melt into that sky. */
+  #stage::before,
+  #stage::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: 28px;
+    pointer-events: none;
+  }
+  #stage::before { top: calc((100% - 100vw * 880 / 480) / 2); background: linear-gradient(#060816, rgba(6, 8, 22, 0)); }
+  #stage::after { bottom: calc((100% - 100vw * 880 / 480) / 2); background: linear-gradient(rgba(4, 5, 14, 0), #04050e); }
+}
 
 .noscript {
   position: absolute;
@@ -68,7 +132,7 @@ body {
   display: grid;
   place-items: center;
   text-align: center;
-  padding: 24px;
+  padding: 120px 24px 24px;
   font-size: 16px;
 }
 
@@ -177,9 +241,10 @@ body {
 
 .ol-title {
   margin: 0;
-  font-size: 18px;
+  font-family: var(--display);
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-align: left;
   color: #fff;
   text-shadow: 0 0 16px rgba(53, 230, 255, 0.75);
@@ -188,7 +253,8 @@ body {
   line-height: 22px;
 }
 
-.ol-close {  width: 44px;
+.ol-close {
+  width: 44px;
   height: 44px;
   font-size: 24px;
   line-height: 1;
@@ -212,6 +278,8 @@ body {
   padding: 12px 16px 0;
 }
 .sh-body { padding-bottom: 4px; }
+/* The width of a phone's own font: 8px more for four captions in a row. */
+@media (max-width: 379px) { .sh-body { padding-left: 12px; padding-right: 12px; } }
 .sh-body > *,
 .ol-view > * { flex: 0 0 auto; }
 #ol-auth { padding-bottom: 8px; }
@@ -227,41 +295,62 @@ body {
   background: #070a1c;
 }
 
+.ol-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: -8px -4px 4px 0;
+}
 .ol-account {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0;
+  min-width: 0;
+  font-size: 15px;
   text-align: left;
   color: #b9d8ec;
   line-height: 20px;
+  overflow-wrap: anywhere;
 }
+.ol-who .ol-link { flex: 0 0 auto; }
 
-/* The two account actions live directly under the "Signed in as X" line and
-   read as a continuation of it, so they start where that sentence starts
-   rather than being pushed apart the way .ol-links spaces the form links. */
+/* The account's own settings: last in the panel, under the scores. The -4px
+   puts the words, not their padding, on the edges of the button above. */
 .ol-account-links {
   display: flex;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  /* Rows touch: each link is 44px tall by itself. The -4px puts the words, not
-     their padding, on the left edge of the text above. */
-  gap: 0 16px;
-  margin: 0 -4px 4px;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 0 -4px -8px;
 }
 .ol-account-links .ol-link {
   padding: 12px 4px;
   min-height: 44px;
   font-size: 14px;
+  white-space: nowrap;
 }
 /* The one irreversible account action is drawn in the danger colour the
    admin Delete already uses, so it never reads as a peer of the two edits. */
 .ol-account-links .ol-link.is-danger { color: #ff8ca3; }
 @media (hover: hover) { .ol-account-links .ol-link.is-danger:hover { color: #ffb3c2; } }
-.ol-modbar.ol-delete-confirm {
-  margin: 0 0 12px;
-  /* danger tint, not the cyan moderation frame it inherits from .ol-modbar */
-  background: rgba(255, 140, 163, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 140, 163, 0.28);
+/* The delete question takes the place of the board: one thing to decide, and
+   nothing else on screen. */
+#ol-board.is-asking > :not(.ol-delete-confirm):not(.ol-msg) { display: none; }
+.ol-delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 16px;
 }
+.ol-delete-q { margin-bottom: 8px; font-size: 16px; line-height: 24px; color: #cfe4f2; }
+.ol-delete-q p { margin: 0 0 12px; }
+.ol-delete-q strong { font-size: 18px; color: #fff; }
+.ol-delete-q p:last-child { color: #ff8ca3; font-weight: 700; }
+.ol-btn.is-danger {
+  color: #ff8ca3;
+  background: rgba(255, 140, 163, 0.06);
+  border-color: rgba(255, 140, 163, 0.6);
+}
+@media (hover: hover) { .ol-btn.is-danger:hover:not(:disabled) { background: rgba(255, 140, 163, 0.14); } }
 
 /* ---- the board ---- */
 .ol-view > .ol-list {
@@ -270,10 +359,9 @@ body {
   list-style: none;
   margin: 0;
   /* The last rows fade out, which says "this scrolls" without a scrollbar.
-     The bottom padding lets the real last row clear the fade. */
-  padding: 0 0 20px;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+     Only while there is more below (js/ui_online.js), so the last row of the
+     board is never a grey one. */
+  padding: 0 0 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -297,7 +385,7 @@ body {
 
 .ol-rank {
   flex: 0 0 40px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: #8fb2ca;
 }
@@ -316,9 +404,14 @@ body {
 
 .ol-score {
   flex: 0 0 auto;
-  font-size: 17px;
+  font-family: var(--display);
+  font-feature-settings: "tnum";
+  font-size: 18px;
   font-weight: 800;
   color: #fff;
+  /* The display face stands higher in its line than the name beside it. */
+  position: relative;
+  top: 2px;
 }
 
 /* ---- moderation (drawn only for an admin, see js/ui_online.js) ----
@@ -330,7 +423,7 @@ body {
 }
 .ol-tag {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #ff8ca3;
@@ -341,7 +434,7 @@ body {
   min-height: 44px;
   padding: 8px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: rgba(53, 230, 255, 0.92);
   background: none;
   border: 1px solid rgba(53, 230, 255, 0.28);
@@ -363,7 +456,7 @@ body {
 .ol-modq {
   flex: 1 0 100%;
   margin: 0 0 2px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 20px;
   color: #ffd0da;
 }
@@ -372,7 +465,7 @@ body {
   min-height: 44px;
   padding: 8px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.06em;
   color: #dff0ff;
@@ -396,12 +489,60 @@ body {
 .ol-msg {
   margin: 4px 0;
   min-height: 20px;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 20px;
   text-align: center;
   color: #c6e0f0;
 }
 .ol-msg.is-error { color: #ff8ca3; }
+#ol-form .ol-msg { margin: 4px 0 12px; }
+#ol-form .ol-msg:empty { display: none; }
+#ol-form [aria-invalid="true"] { border-color: #ff8ca3; background: rgba(255, 140, 163, 0.08); }
+#ol-form .ol-msg.is-error {
+  padding: 8px 12px;
+  text-align: left;
+  color: #ffc2ce;
+  border-radius: 10px;
+  background: rgba(255, 140, 163, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(255, 140, 163, 0.5);
+}
+/* No rows: loading, an empty board, or no connection. The line stands where
+   the scores will be, and keeps their room so the panel does not jump. */
+#ol-board[data-load="empty"] .ol-list,
+#ol-board[data-load="error"] .ol-list { display: none; }
+#ol-board[data-load="empty"] .ol-msg,
+#ol-board[data-load="error"] .ol-msg {
+  padding: 8px 16px 24px;
+  font-size: 17px;
+  line-height: 24px;
+  color: #dff0ff;
+}
+.ol-art { display: block; flex: 0 1 180px; min-height: 80px; width: 100%; height: 180px; }
+.ol-list.is-more {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+/* Rows that are still on their way. */
+.ol-ghost {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid rgba(53, 230, 255, 0.10);
+}
+.ol-ghost i {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(111, 233, 255, 0.24);
+  animation: ol-wait 1.2s ease-in-out infinite alternate;
+}
+.ol-ghost i:nth-child(1) { flex: 0 0 24px; }
+.ol-ghost i:nth-child(2) { flex: 0 1 110px; }
+.ol-ghost i:nth-child(3) { flex: 0 0 56px; margin-left: auto; }
+.ol-ghost:nth-child(even) i:nth-child(2) { flex-basis: 80px; }
+@keyframes ol-wait { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ol-ghost i { animation: none; } }
 #ol-board .ol-msg:empty,
 .ol-myrank:empty { display: none; }
 
@@ -424,6 +565,7 @@ body {
   width: 100%;
   padding: 12px 14px;
   font: inherit;
+  font-family: var(--display);
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -446,37 +588,43 @@ body {
 }
 @media (hover: hover) { .ol-btn-primary:hover:not(:disabled) { background: #8af4ff; } }
 
+/* Google's own dark button: its mark in its colours, on its dark fill. */
 .ol-btn-google {
-  color: #1f1f1f;
-  background: #fff;
-  border-color: rgba(255, 255, 255, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #e3e3e3;
+  background: #131314;
+  border-color: #8e918f;
+  letter-spacing: 0;
+  font-family: inherit;
+  font-weight: 600;
 }
-@media (hover: hover) { .ol-btn-google:hover:not(:disabled) { background: #eceff3; } }
+@media (hover: hover) { .ol-btn-google:hover:not(:disabled) { background: #26272a; } }
 
 .ol-or {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 10px 0;
-  text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.18em;
   color: #8fb2ca;
 }
-.ol-or::before {
+.ol-or::before,
+.ol-or::after {
   content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
+  flex: 1 1 0;
   height: 1px;
   background: rgba(53, 230, 255, 0.16);
 }
-.ol-or span { position: relative; padding: 0 10px; background: #080b1e; }
 
 .ol-field { margin-bottom: 12px; }
 .ol-field label {
   display: block;
   margin-bottom: 4px;
-  font-size: 14px;
+  font-size: 15px;
   color: #b9d8ec;
   line-height: 20px;
   font-weight: 600;
@@ -501,7 +649,7 @@ body {
   /* Not decoration: on RESET PASSWORD this is the sentence that tells somebody
      who has muddled their login with their leaderboard name which of the two
      the single box wants. */
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   color: #a3c7e2;
 }
@@ -514,12 +662,12 @@ body {
 .ol-links {
   display: flex;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 0 8px;
   margin: 0 -4px;
-  /* Three links now ("Create an account", "Forgot password?", "Back to
-     leaderboard") where there were two. On a 390px phone they do not fit on
-     one line, and without this a flex row does not wrap - it squeezes, and the
-     way a <button> squeezes is by clipping its own label. "Forgot password?"
+  /* Three links ("Create account", "Forgot password?", "Back") that
+     fit on one line of a 360px phone in its own font. In a wider one, without
+     this, a flex row does not wrap - it squeezes, and the way a <button>
+     squeezes is by clipping its own label. "Forgot password?"
      is the one route back into a locked-out account, so it is the last label
      in the game that may render as "Forgot passw...". Let the row wrap. */
   flex-wrap: wrap;
@@ -532,7 +680,7 @@ body {
   padding: 12px 4px;
   min-height: 44px;
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   color: #6fe9ff;
   background: none;
   border: 0;
@@ -542,6 +690,18 @@ body {
   line-height: 20px;
 }
 @media (hover: hover) { .ol-link:hover { color: #8af4ff; } }
+
+#ol-back { text-align: right; }
+.ol-fine {
+  margin: 4px 0 0;
+  padding: 8px 0 4px;
+  border-top: 1px solid rgba(53, 230, 255, 0.16);
+}
+.ol-fine p { margin: 0; font-size: 14px; line-height: 20px; color: #9fc0d6; }
+/* Set in the sentence; the padding is its tap area and moves no line. */
+.ol-fine .ol-link { display: inline-block; margin: -14px -4px; font-size: 14px; white-space: nowrap; }
+/* A small phone keeps the form on one screen. */
+@media (max-height: 759px) { .ol-maker { display: none; } }
 
 /* "Forgot password?" is not a peer of the other two links in importance: one
    of them offers a second account (which is exactly the wrong answer, and the
@@ -569,7 +729,7 @@ body {
 .ol-modbtn:active:not(:disabled),
 .ol-mod:active { background: rgba(53, 230, 255, 0.22); transform: translateY(1px); }
 .ol-btn-primary:active:not(:disabled) { background: #8af4ff; }
-.ol-btn-google:active:not(:disabled) { background: #dfe3e8; }
+.ol-btn-google:active:not(:disabled) { background: #33353a; }
 .ol-close:active,
 .ol-link:active { background: rgba(53, 230, 255, 0.18); border-radius: 10px; }
 
@@ -618,7 +778,7 @@ body {
    on the title screen, so "gold means top of the board" stays one idea. */
 .sh-crown {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: left;
   color: #ffd75e;
@@ -651,8 +811,8 @@ body {
   cursor: pointer;
 }
 @media (hover: hover) { .sh-part:hover { background: rgba(53, 230, 255, 0.10); } }
-.sh-part .sh-dot { width: 10px; height: 10px; }
-.sh-part .sh-cap { font-size: 12px; }
+.sh-part .sh-dot { width: 8px; height: 8px; }
+.sh-part .sh-cap { font-size: 14px; }
 .sh-part.is-on {
   background: rgba(53, 230, 255, 0.2);
   border-color: rgba(53, 230, 255, 0.85);
@@ -666,7 +826,7 @@ body {
 .sh-swatches {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px 6px;
+  gap: 8px 4px;
   margin: 0;
   grid-auto-rows: 1fr;
 }
@@ -699,12 +859,12 @@ body {
 }
 
 .sh-cap {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 16px;
   text-align: center;
 }
-.sh-swatch .sh-cap { font-size: 11px; line-height: 14px; }
+.sh-swatch .sh-cap { font-size: 12px; line-height: 14px; }
 
 /* The selected cell. A ring rather than a colour change: the cell
    already carries a colour, and the one thing the selection must not do is
@@ -758,7 +918,7 @@ body {
 }
 
 /* Room for two lines, so an answer never pushes the grid about. */
-#sh-msg { margin: 6px 0 2px; min-height: 36px; font-size: 13px; line-height: 18px; }
+#sh-msg { margin: 6px 0 2px; min-height: 36px; font-size: 14px; line-height: 18px; }
 
 .sh-part:active,
 .sh-swatch:active { background: rgba(53, 230, 255, 0.18); }
@@ -769,6 +929,6 @@ body {
   .sh-preview canvas { height: 168px; }
   .sh-body:has(.sh-crown:not([hidden])) .sh-preview canvas { height: 152px; }
   .sh-swatch { min-height: 72px; }
-  .sh-part .sh-dot { width: 12px; height: 12px; }
-  .sh-part .sh-cap { font-size: 13px; }
+  .sh-part .sh-dot { width: 10px; height: 10px; }
+  .sh-swatch .sh-cap { font-size: 13px; line-height: 16px; }
 }

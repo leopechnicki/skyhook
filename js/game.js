@@ -207,11 +207,11 @@
      across the column. See _deathTip(). */
   /* Two lines each: at a size a phone can read, no tip fits on one. */
   var FIX = {
-    fell:       ['Release on the way UP -', 'a downward launch has nothing to catch'],
-    meteor:     ['Meteoroids drift OFF the direct line -', 'a clean release clears them'],
-    edgeStar:   ['Stars sling you far - let go of one', 'earlier than you would a planet'],
-    edgePlanet: ['You flew off sideways - let go when', 'the nose points at the next hook'],
-    decay:      ['Amber anchors release you', 'when their timer expires']
+    fell:       ['Release on the way UP.', 'A downward launch has nothing to catch.'],
+    meteor:     ['Meteoroids drift OFF the direct line.', 'A clean release clears them.'],
+    edgeStar:   ['Stars sling you far. Let go of one', 'earlier than you would a planet.'],
+    edgePlanet: ['You flew off sideways. Let go when', 'the nose points at the next hook.'],
+    decay:      ['Amber anchors release you', 'when their timer expires.']
   };
 
   /* What the first two taps do, said for the device in the player's hands. A
@@ -369,8 +369,8 @@
     this.pauseHit  = { x: 336, y: 4,  w: 64, h: 64 };          // 12 units short of muteHit
     /* The pause controls stand at the top because the frozen ship is in the
        lower half. resumeRect is drawn only: a tap anywhere resumes. */
-    this.resumeRect    = { x: 20,  y: 216, w: 440, h: 68 };
-    this.shipRectPause = { x: 100, y: 306, w: 280, h: 62 };
+    this.resumeRect    = { x: 20,  y: 252, w: 440, h: 72 };
+    this.shipRectPause = { x: 20,  y: 340, w: 440, h: 62 };
     this.shipRectOver     = this.shipRect;
     this.shipRectOverSolo = this.shipRectSolo;
 
@@ -1541,8 +1541,10 @@
 
   /* ---------------- rendering -------------------------------------- */
 
+  /* The two faces of css/style.css. The heaviest weight is the display one:
+     the name, the headings, the numbers, the buttons. */
   function font(weight, size) {
-    return weight + ' ' + size + 'px "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+    return weight + ' ' + size + 'px ' + (weight === 800 ? 'Oxanium' : 'Barlow') + ', "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
   }
 
   function txt(ctx, s, x, y, size, color, align, weight, glow, glowSize) {
@@ -1715,69 +1717,7 @@
         ctx.fill();
       }
 
-      /* Release guide. In a game that is 100% aiming, hiding the launch vector
-         is not difficulty, it is guesswork. The guide now also answers the
-         question that actually matters: WOULD THIS RELEASE WORK? It runs the
-         same closest-approach maths the flight itself uses and recolours -
-         cyan when the shot lands inside a latch ring, gold when it lands
-         inside the tight-hook threshold. */
-      var gvx = -Math.sin(p.ang) * p.dir, gvy = Math.cos(p.ang) * p.dir;
-      var pr = this.predict;
-      var gCol = '255,255,255', gA = 0.30, gTip = 0.42;
-      if (pr.node) {
-        if (pr.d <= TIGHT_D) { gCol = '255,215,94'; gA = 0.85; gTip = 0.95; }
-        else { gCol = '53,230,255'; gA = 0.62; gTip = 0.8; }
-      }
-      var tail = GUIDE_LEN - 14;
-      ctx.save();
-      ctx.setLineDash([7, 8]);
-      ctx.lineDashOffset = -this.time * 90;
-      ctx.strokeStyle = 'rgba(' + gCol + ',' + gA.toFixed(2) + ')';
-      ctx.lineWidth = pr.node ? 2.2 : 1.6;
-      ctx.beginPath();
-      ctx.moveTo(p.x + gvx * 15, p.y + gvy * 15);
-      ctx.lineTo(p.x + gvx * tail, p.y + gvy * tail);
-      ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = 'rgba(' + gCol + ',' + gTip.toFixed(2) + ')';
-      ctx.beginPath();
-      ctx.moveTo(p.x + gvx * GUIDE_LEN, p.y + gvy * GUIDE_LEN);
-      ctx.lineTo(p.x + gvx * tail - gvy * 5.5, p.y + gvy * tail + gvx * 5.5);
-      ctx.lineTo(p.x + gvx * tail + gvy * 5.5, p.y + gvy * tail - gvx * 5.5);
-      ctx.closePath();
-      ctx.fill();
-
-      /* Mark the node this release would actually capture.
-         This marker used to breathe on a GLOBAL sine - 0.5 + 0.3 * sin(time)
-         - so it looked exactly the same one millisecond after the lock was
-           acquired as it did five seconds later. There was no frame the
-         player could point at and call "locked"; combined with the capture
-         rings fading in over a distance gradient, the whole thing read as
-         "getting warmer" rather than "shoot NOW". That is the half of the
-         "delay quando o planeta fica com highlighted" report that no amount
-         of input latency would have fixed, because nothing on screen was
-         ever an EVENT.
-         `lockT` (latched in _tick, sim clock, 0 on the acquisition tick) is
-         that event. The marker now punches in bright and wide and collapses
-         onto the body over LOCK_SNAP, then holds perfectly steady. All of it
-         is driven by the FIXED step, so the snap takes the same wall time on
-         a 60 Hz phone and a 144 Hz monitor. */
-      if (pr.node) {
-        var tgt = pr.node;
-        /* Guard the draw against a paint that beats the first tick: without
-           a latched lock for THIS body there is no acquisition to animate. */
-        var snap = (this.lockNode === tgt)
-          ? clamp(1 - this.lockT / LOCK_SNAP, 0, 1)
-          : 0;
-        var snapE = snap * snap;   // bite hard on the first frames, settle fast
-        ctx.save();
-        ctx.strokeStyle = 'rgba(' + gCol + ',' + (0.55 + 0.45 * snap).toFixed(2) + ')';
-        ctx.lineWidth = 2.4 + 3.2 * snapE;
-        ctx.beginPath();
-        ctx.arc(tgt.x, tgt.y, tgt.radius + 9 + 30 * snapE, 0, TAU);
-        ctx.stroke();
-        ctx.restore();
-      }
+      if (this.state === 'playing') this._drawGuide(ctx);
     }
 
     this.particles.draw(ctx);
@@ -1818,6 +1758,76 @@
     if (this.state === 'playing') this._drawPlayer(ctx);
   };
 
+  /* Where a release would send the ship, and what it would hook. Not drawn
+     while paused or after the run: it says "now", and nothing can be released
+     then. */
+  Game.prototype._drawGuide = function (ctx) {
+    var p = this.player;
+    /* Release guide. In a game that is 100% aiming, hiding the launch vector
+       is not difficulty, it is guesswork. The guide now also answers the
+       question that actually matters: WOULD THIS RELEASE WORK? It runs the
+       same closest-approach maths the flight itself uses and recolours -
+       cyan when the shot lands inside a latch ring, gold when it lands
+       inside the tight-hook threshold. */
+    var gvx = -Math.sin(p.ang) * p.dir, gvy = Math.cos(p.ang) * p.dir;
+    var pr = this.predict;
+    var gCol = '255,255,255', gA = 0.30, gTip = 0.42;
+    if (pr.node) {
+      if (pr.d <= TIGHT_D) { gCol = '255,215,94'; gA = 0.85; gTip = 0.95; }
+      else { gCol = '53,230,255'; gA = 0.62; gTip = 0.8; }
+    }
+    var tail = GUIDE_LEN - 14;
+    ctx.save();
+    ctx.setLineDash([7, 8]);
+    ctx.lineDashOffset = -this.time * 90;
+    ctx.strokeStyle = 'rgba(' + gCol + ',' + gA.toFixed(2) + ')';
+    ctx.lineWidth = pr.node ? 2.2 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(p.x + gvx * 15, p.y + gvy * 15);
+    ctx.lineTo(p.x + gvx * tail, p.y + gvy * tail);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(' + gCol + ',' + gTip.toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.moveTo(p.x + gvx * GUIDE_LEN, p.y + gvy * GUIDE_LEN);
+    ctx.lineTo(p.x + gvx * tail - gvy * 5.5, p.y + gvy * tail + gvx * 5.5);
+    ctx.lineTo(p.x + gvx * tail + gvy * 5.5, p.y + gvy * tail - gvx * 5.5);
+    ctx.closePath();
+    ctx.fill();
+
+    /* Mark the node this release would actually capture.
+       This marker used to breathe on a GLOBAL sine - 0.5 + 0.3 * sin(time)
+       - so it looked exactly the same one millisecond after the lock was
+         acquired as it did five seconds later. There was no frame the
+       player could point at and call "locked"; combined with the capture
+       rings fading in over a distance gradient, the whole thing read as
+       "getting warmer" rather than "shoot NOW". That is the half of the
+       "delay quando o planeta fica com highlighted" report that no amount
+       of input latency would have fixed, because nothing on screen was
+       ever an EVENT.
+       `lockT` (latched in _tick, sim clock, 0 on the acquisition tick) is
+       that event. The marker now punches in bright and wide and collapses
+       onto the body over LOCK_SNAP, then holds perfectly steady. All of it
+       is driven by the FIXED step, so the snap takes the same wall time on
+       a 60 Hz phone and a 144 Hz monitor. */
+    if (pr.node) {
+      var tgt = pr.node;
+      /* Guard the draw against a paint that beats the first tick: without
+         a latched lock for THIS body there is no acquisition to animate. */
+      var snap = (this.lockNode === tgt)
+        ? clamp(1 - this.lockT / LOCK_SNAP, 0, 1)
+        : 0;
+      var snapE = snap * snap;   // bite hard on the first frames, settle fast
+      ctx.save();
+      ctx.strokeStyle = 'rgba(' + gCol + ',' + (0.55 + 0.45 * snap).toFixed(2) + ')';
+      ctx.lineWidth = 2.4 + 3.2 * snapE;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, tgt.radius + 9 + 30 * snapE, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
   /* In world space (the caller has applied the camera). Split out so the
      PAUSED screen can draw the same rocket ABOVE its scrim: that is where a
      paint chosen from the pause menu has to show up, and it must be the
@@ -1841,11 +1851,11 @@
 
   Game.prototype._drawMute = function (ctx) {
     var m = this.muteRect, cx = m.x + m.w / 2, cy = m.y + m.h / 2;
-    ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = 'rgba(150,200,235,0.55)';
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = 'rgba(150,200,235,0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, 17, 0, TAU);
+    ctx.arc(cx, cy, 19, 0, TAU);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(200,235,255,0.9)';
@@ -1893,7 +1903,15 @@
     ctx.restore();
   };
 
-  function breathe(t) { return 14 + 14 * (0.5 + 0.5 * Math.sin(t * 4)); }
+  var calm = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function still() { return !!(calm && calm.matches); }
+  function breathe(t) {
+    return still() ? 21 : 14 + 14 * (0.5 + 0.5 * Math.sin(t * 4));
+  }
+
+  /* TAP on a phone, CLICK with a mouse: the button names the player's own
+     device, like the lines above it. */
+  Game.prototype._verb = function () { return this.inputHint === 'keys' ? 'CLICK' : 'TAP'; };
 
   /* A quiet, hit-tested secondary button. It never moves, because it must not
      compete with the primary action on any screen. */
@@ -1916,34 +1934,35 @@
        are centred together, as one group. */
     var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (swatch) {
-      ctx.font = font(700, 17);
+      ctx.font = font(800, 17);
       var left = cx - (26 + ctx.measureText(label).width) / 2;
       ctx.fillStyle = swatch;
       ctx.beginPath(); ctx.arc(left + 8, cy, 8, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      txt(ctx, label, left + 26, cy + 6, 17, INK.button, 'left', 700);
+      txt(ctx, label, left + 26, cy + 6, 17, INK.button, 'left', 800);
     } else {
-      txt(ctx, label, cx, cy + 6, 17, INK.button, 'center', 700);
+      txt(ctx, label, cx, cy + 6, 17, INK.button, 'center', 800);
     }
     ctx.restore();
   };
 
-  /* Amber, so the one button that leads to a form does not read as a third
-     door to the same place as its neighbours. */
+  /* An outline only, so the one button that leads to a form does not read as
+     a third door to the same place as its neighbours. Amber is kept for ranks
+     and best scores. */
   Game.prototype._drawSignInButton = function (ctx, label, alpha) {
     var r = this._signInRectNow();
     if (!r) return;
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.fillStyle = 'rgba(6,9,26,0.55)';
-    ctx.strokeStyle = 'rgba(255,215,94,0.55)';
+    ctx.strokeStyle = 'rgba(53,230,255,0.55)';
     ctx.lineWidth = 1.5;
     roundedRect(ctx, r, 12);
     ctx.fill();
     ctx.stroke();
-    txt(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 6, 17, INK.amber, 'center', 700);
+    txt(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 6, 17, INK.cyan, 'center', 800);
     ctx.restore();
   };
 
@@ -1957,7 +1976,7 @@
     ctx.fillStyle = sg;
     ctx.fillRect(0, 0, W, 132);
 
-    txt(ctx, String(this.score), W / 2, 74, 54, '#ffffff', 'center', 800, 'rgba(53,230,255,0.85)', 22);
+    txt(ctx, SK.num(this.score), W / 2, 74, 54, '#ffffff', 'center', 800, 'rgba(53,230,255,0.85)', 22);
 
     if (this.combo > 1) {
       var c = clamp((this.combo - 1) / 8, 0, 1);
@@ -1970,8 +1989,9 @@
       ctx.restore();
     }
 
-    txt(ctx, 'BEST ' + this.best, 20, 38, 16, 'rgba(160,200,230,0.7)', 'left', 600);
-    txt(ctx, this.altitude + ' m', 20, 60, 16, 'rgba(160,200,230,0.75)', 'left', 600);
+    txt(ctx, 'BEST', 20, 38, 18, INK.muted, 'left', 600);
+    txt(ctx, SK.num(this.best), 71, 39, 18, INK.body, 'left', 800);
+    txt(ctx, SK.num(this.altitude) + ' m', 20, 62, 18, INK.body, 'left', 800);
     if (this.state === 'playing') this._drawPause(ctx);
     this._drawMute(ctx);
   };
@@ -1980,11 +2000,11 @@
      reads as one row of controls rather than two unrelated widgets. */
   Game.prototype._drawPause = function (ctx) {
     var m = this.pauseRect, cx = m.x + m.w / 2, cy = m.y + m.h / 2;
-    ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = 'rgba(150,200,235,0.55)';
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = 'rgba(150,200,235,0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, 17, 0, TAU);
+    ctx.arc(cx, cy, 19, 0, TAU);
     ctx.stroke();
     ctx.fillStyle = 'rgba(200,235,255,0.9)';
     ctx.fillRect(cx - 6, cy - 7, 4, 14);
@@ -2044,22 +2064,22 @@
 
     /* A new player has no best yet, and a big zero is not a welcome. */
     if (this.best > 0) {
-      txt(ctx, 'BEST', 20, 42, 16, INK.muted, 'left', 700);
-      txt(ctx, String(this.best), 66, 42, 22, INK.amber, 'left', 800);
+      txt(ctx, 'BEST', 20, 42, 18, INK.muted, 'left', 700);
+      txt(ctx, SK.num(this.best), 71, 42, 22, INK.amber, 'left', 800);
     }
 
-    txt(ctx, 'SKYHOOK', W / 2, 148, 76, INK.hi, 'center', 800, 'rgba(53,230,255,0.9)', 30);
-    txt(ctx, 'O R B I T   -   R E L E A S E   -   C L I M B', W / 2, 182, 16, INK.body, 'center', 600);
+    this._drawWordmark(ctx, W / 2, 146, 82);
+    txt(ctx, 'O R B I T   \u00b7   R E L E A S E   \u00b7   C L I M B', W / 2, 182, 18, INK.body, 'center', 600);
 
     /* The first tap does not release anything: it starts the run. The button
        says that; these two lines say what the NEXT tap does. */
     var how = HOW[this.inputHint] || HOW.keys;
-    txt(ctx, how[0], W / 2, 446, 17, INK.bright, 'center', 600);
-    txt(ctx, how[1], W / 2, 470, 17, INK.body, 'center', 500);
+    txt(ctx, how[0], W / 2, 446, 19, INK.bright, 'center', 600);
+    txt(ctx, how[1], W / 2, 470, 19, INK.body, 'center', 500);
 
     this._drawLegend(ctx, 528);
 
-    this._drawPrimaryButton(ctx, this.retryRect, 'TAP TO START', 1, breathe(this.titleT));
+    this._drawPrimaryButton(ctx, this.retryRect, this._verb() + ' TO START', 1, breathe(this.titleT));
     this._drawShipButton(ctx, 1);
 
     /* The row above never moves with the account state: the session is
@@ -2067,16 +2087,41 @@
        jump under the thumb. Only this last line changes. */
     if (this.online.ready) {
       this._drawPanelButton(ctx, this.boardRect, 'LEADERBOARD', 1);
-      if (this.online.signedIn) {
-        txt(ctx, this.online.username ? 'signed in as ' + this.online.username : 'signed in',
-          W / 2, 840, 16, INK.body, 'center', 600);
-      }
+      this._drawWho(ctx);
       this._drawSignInButton(ctx, 'SIGN IN TO SAVE YOUR SCORES', 1);
     } else {
-      txt(ctx, 'stay on screen and the climb never ends', W / 2, 832, 16, INK.muted, 'center', 500);
+      txt(ctx, 'stay on screen and the climb never ends', W / 2, 832, 18, INK.muted, 'center', 500);
     }
 
     this._drawMute(ctx);
+  };
+
+  /* The name, with a hook in it: the last O is a planet's orbit, and the ship
+     on it is held by its tether. */
+  Game.prototype._drawWordmark = function (ctx, x, y, size) {
+    txt(ctx, 'SKYHOOK', x, y, size, INK.hi, 'center', 800, 'rgba(53,230,255,0.9)', 30);
+    var left = x - ctx.measureText('SKYHOOK').width / 2;
+    var o = ctx.measureText('O').width;
+    var cx = left + ctx.measureText('SKYHO').width + o / 2, cy = y - size * 0.35;
+    var a = -0.75, r = size * 0.62;
+    var px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+    ctx.save();
+    ctx.lineWidth = size * 0.035;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK.cyan;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = INK.cyan;
+    ctx.beginPath(); ctx.arc(cx, cy, size * 0.075, 0, TAU); ctx.fill();
+    ctx.fillStyle = INK.amber;
+    ctx.beginPath(); ctx.arc(px, py, size * 0.06, 0, TAU); ctx.fill();
+    ctx.restore();
+  };
+
+  /* Whose scores these are, where the sign-in button is for everyone else. */
+  Game.prototype._drawWho = function (ctx) {
+    if (!this.online.signedIn) return;
+    txt(ctx, this.online.username ? 'Signed in as ' + this.online.username : 'Signed in',
+      W / 2, 840, 18, INK.body, 'center', 600);
   };
 
   /* Three columns: what you hook, what slings you, what kills you. Drawn with
@@ -2099,11 +2144,11 @@
     SK.Celestial.drawMeteor(ctx, rock, 13, this.titleT);
 
     txt(ctx, 'PLANET', cols[0], y + 46, 16, INK.cyan, 'center', 800);
-    txt(ctx, 'gentle pull', cols[0], y + 67, 16, INK.body, 'center', 500);
+    txt(ctx, 'gentle pull', cols[0], y + 67, 18, INK.body, 'center', 500);
     txt(ctx, 'STAR', cols[1], y + 46, 16, INK.amber, 'center', 800);
-    txt(ctx, 'slings you far', cols[1], y + 67, 16, INK.body, 'center', 500);
+    txt(ctx, 'slings you far', cols[1], y + 67, 18, INK.body, 'center', 500);
     txt(ctx, 'METEOROID', cols[2], y + 46, 16, INK.danger, 'center', 800);
-    txt(ctx, 'ends the run', cols[2], y + 67, 16, INK.body, 'center', 500);
+    txt(ctx, 'ends the run', cols[2], y + 67, 18, INK.body, 'center', 500);
   };
 
   /* The one actionable correction for the run that just ended, not a
@@ -2127,24 +2172,32 @@
     ctx.fillRect(0, 0, W, H);
 
     var slide = (1 - t) * 26, tip = this._tipLines();
-    txt(ctx, 'SIGNAL LOST', W / 2, 164 - slide, 46, INK.hi, 'center', 800, 'rgba(255,46,99,0.8)', 26);
-    txt(ctx, CAUSE[this.cause] || '', W / 2, 200 - slide, 17, INK.danger, 'center', 700);
-    txt(ctx, tip[0], W / 2, 242 - slide, 18, INK.bright, 'center', 500);
-    txt(ctx, tip[1], W / 2, 267 - slide, 18, INK.bright, 'center', 500);
-
-    txt(ctx, 'SCORE', W / 2, 346, 17, INK.muted, 'center', 700);
-    txt(ctx, String(this.score), W / 2, 430, 92, INK.hi, 'center', 800, 'rgba(53,230,255,0.8)', 24);
-    txt(ctx, this.hooks + ' hooks   -   ' + this.altitude + ' m', W / 2, 468, 18, INK.body, 'center', 600);
-
     if (this.newBest) {
-      var pop = 1 + 0.05 * Math.sin(this.overT * 7);
+      var pop = still() ? 1 : 1 + 0.04 * Math.sin(this.overT * 7);
       ctx.save();
-      ctx.translate(W / 2, 528);
+      ctx.translate(W / 2, 164 - slide);
       ctx.scale(pop, pop);
-      txt(ctx, 'NEW BEST!', 0, 0, 32, INK.amber, 'center', 800, 'rgba(255,215,94,0.8)', 22);
+      txt(ctx, 'NEW BEST!', 0, 0, 56, INK.amber, 'center', 800, 'rgba(255,215,94,0.8)', 26);
       ctx.restore();
-    } else if (this.best > 0) {
-      txt(ctx, 'BEST  ' + this.best, W / 2, 526, 24, INK.amber, 'center', 700);
+    } else {
+      txt(ctx, 'SIGNAL LOST', W / 2, 164 - slide, 50, INK.hi, 'center', 800, 'rgba(255,46,99,0.8)', 26);
+    }
+    txt(ctx, CAUSE[this.cause] || '', W / 2, 200 - slide, 19, INK.danger, 'center', 700);
+    txt(ctx, tip[0], W / 2, 242 - slide, 20, INK.bright, 'center', 500);
+    txt(ctx, tip[1], W / 2, 267 - slide, 20, INK.bright, 'center', 500);
+
+    /* Two lines under the score, one, or none: it stands in the middle of its
+       space either way. */
+    var board = this.online.ready && (this.online.signedIn || this.online.status);
+    var shown = (this.newBest || !this.best ? 0 : 1) + (board ? 1 : 0);
+    ctx.translate(0, [40, 20, 0][shown]);
+    txt(ctx, 'SCORE', W / 2, 346, 19, INK.muted, 'center', 700);
+    txt(ctx, SK.num(this.score), W / 2, 430, 88, INK.hi, 'center', 800, 'rgba(53,230,255,0.8)', 24);
+    txt(ctx, this.hooks + (this.hooks === 1 ? ' hook' : ' hooks') + '   \u00b7   ' + SK.num(this.altitude) + ' m',
+      W / 2, 468, 20, INK.body, 'center', 600);
+
+    if (!this.newBest && this.best > 0) {
+      txt(ctx, 'BEST  ' + SK.num(this.best), W / 2, 526, 26, INK.amber, 'center', 800);
     }
 
     /* One line about where this run landed globally, always in the same place.
@@ -2152,19 +2205,26 @@
        it is a rank, a "saving...", or a reason it could not be saved. It only
        gives a rank the size of a result. */
     if (this.online.ready && this.online.status) {
+      var ly = this.newBest ? 532 : 578;
       if (this.online.status.indexOf('RANK') === 0) {
-        txt(ctx, this.online.status, W / 2, 584, 22, INK.cyan, 'center', 800);
+        txt(ctx, this.online.status, W / 2, ly, this.newBest ? 32 : 26, INK.hi, 'center', 800);
       } else {
-        txt(ctx, this.online.status, W / 2, 584, 17, INK.body, 'center', 600);
+        txt(ctx, this.online.status, W / 2, ly, 19, INK.body, 'center', 600);
       }
     }
     ctx.restore();
 
     if (this.overT > RETRY_LOCK) {
-      this._drawPrimaryButton(ctx, this.retryRect, 'TAP TO RETRY', t, breathe(this.overT - RETRY_LOCK));
+      this._drawPrimaryButton(ctx, this.retryRect, this._verb() + ' TO RETRY', t, breathe(this.overT - RETRY_LOCK));
       this._drawShipButton(ctx, t);
       if (this.online.ready) this._drawPanelButton(ctx, this.boardRectOver, 'LEADERBOARD', t);
       this._drawSignInButton(ctx, 'SIGN IN TO GET ON THE BOARD', t);
+      if (this.online.ready) {
+        ctx.save();
+        ctx.globalAlpha = t;
+        this._drawWho(ctx);
+        ctx.restore();
+      }
     }
   };
 
@@ -2221,18 +2281,18 @@
 
     if (this.state === 'title') this._drawTitle(ctx);
     else if (this.state === 'over') { this._drawOver(ctx); this._drawMute(ctx); }
-    else this._drawHud(ctx);
+    else if (this.state !== 'paused') this._drawHud(ctx);
 
     /* Coming back from a background/ad interruption never resumes an orbit
        under the player's thumb - they ask for it. */
     if (this.state === 'paused') {
-      ctx.fillStyle = 'rgba(4,5,14,0.72)';
+      ctx.fillStyle = 'rgba(4,5,14,0.54)';
       ctx.fillRect(0, 0, W, H);
-      txt(ctx, 'PAUSED', W / 2, 184, 46, INK.hi, 'center', 800, 'rgba(53,230,255,0.7)', 22);
+      txt(ctx, 'PAUSED', W / 2, 204, 50, INK.hi, 'center', 800, 'rgba(53,230,255,0.7)', 22);
       /* Its glow stands still: nothing moves on a paused screen. */
-      this._drawPrimaryButton(ctx, this.resumeRect, 'TAP TO RESUME', 1, 21);
+      this._drawPrimaryButton(ctx, this.resumeRect, this._verb() + ' TO RESUME', 1, 21);
       this._drawShipButton(ctx, 1);
-      this._drawMute(ctx);            // live here, so not left under the scrim
+      this._drawHud(ctx);             // over the scrim: the score stays readable
       /* The frozen rocket, over the scrim, where it stopped: a paint chosen
          from the pause menu is on the ship the moment the panel closes, not
          only after the resume tap. Reads this.time, which pause() froze, so

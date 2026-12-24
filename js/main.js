@@ -61,6 +61,16 @@
     try { new global.ResizeObserver(fit).observe(stage); } catch (e) { /* ignore */ }
   }
 
+  /* The panels may be pinch-zoomed. The game takes no gestures, so a page left
+     zoomed in would have no way back out of it: css/style.css gives the pinch
+     back for as long as the page is zoomed. */
+  var vv = global.visualViewport;
+  if (vv && vv.addEventListener) {
+    vv.addEventListener('resize', function () {
+      document.documentElement.classList.toggle('is-zoomed', vv.scale > 1.01);
+    });
+  }
+
   /* ---------------- input ------------------------------------------- */
 
   function toLogical(clientX, clientY) {

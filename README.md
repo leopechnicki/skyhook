@@ -63,7 +63,7 @@ Add `?seed=123` to the URL to replay a deterministic layout.
 
 Open `index.html` in any modern browser. That's it.
 
-No build step, no dependencies, no server required. The game uses plain `<script>` tags (not ES modules) specifically so it works when opened directly from disk via `file://` protocol. All audio is synthesized at runtime via Web Audio API -- there are no asset files to load.
+No build step, no dependencies, no server required. The game uses plain `<script>` tags (not ES modules) specifically so it works when opened directly from disk via `file://` protocol. All audio is synthesized at runtime via Web Audio API -- there are no sound files to load. The only bundled assets the game draws with are its two fonts (28 kB); without them the system font takes over.
 
 ```
 # Option A: just double-click index.html
@@ -173,7 +173,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 |---|---|---|
 | `index.html` | 246 | Shell: canvas, ad slot, script loading |
 | `css/style.css` | 609 | Layout only (all game visuals are canvas-drawn) |
-| `js/utils.js` | 145 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
+| `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
+| `js/utils.js` | 148 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
 | `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
 | `js/rocket.js` | 592 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
@@ -198,7 +199,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
-| `test/screens.mjs` | 390 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open |
+| `test/screens.mjs` | 525 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
 | `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 

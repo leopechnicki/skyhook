@@ -505,6 +505,9 @@
        thrust  0..1 how hard this body throws you (default 0.35)
        alpha   overall opacity             (default 1)
        warn    0..1 "about to fall off the bottom" pulse; draws the danger ring
+       live    paint the hull at its real size instead of blitting the sprite.
+               For a still picture larger than the sprite, which would show its
+               pixels; never for the game, which draws 60 of these a second
      `R` is the collision radius (PLAYER_R); the hull is drawn at R * HULL_F. */
   function draw(ctx, x, y, ang, R, t, opts) {
     var o = opts || {};
@@ -525,13 +528,17 @@
 
     drawFlame(ctx, x, y, ang, L, burn, thrust, t, col);
 
-    var spr = hullSprite(col);
-    var half = (spr.width / 2) * (L / SPRITE_L);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
     ctx.rotate(ang + Math.PI / 2);
-    ctx.drawImage(spr, -half, -half, half * 2, half * 2);
+    if (o.live) {
+      paintHull(ctx, 0, 0, L, col);
+    } else {
+      var spr = hullSprite(col);
+      var half = (spr.width / 2) * (L / SPRITE_L);
+      ctx.drawImage(spr, -half, -half, half * 2, half * 2);
+    }
     /* restore() already puts globalAlpha back to whatever the CALLER had.
        Assigning 1 here instead would silently stomp an outer fade - the ship
        would punch through a transition the rest of the scene respected. */

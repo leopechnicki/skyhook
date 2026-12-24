@@ -9,7 +9,11 @@
  *            thumb's retry area; every word at least 11 px and inside the
  *            column; phone words on a phone and key names on a keyboard
  *   PANELS   every control at least 44x44, every word at least 11 px, no cut
- *            labels, title and X apart, DONE always on screen
+ *            labels, title and X apart, DONE always on screen - and again on
+ *            the smallest phone in a wider font, as Android has
+ *   PREVIEW  the ship in the panel is painted at its size, never an enlarged
+ *            sprite
+ *   PAUSE    the score stays readable and nothing says "release now"
  *   OPENING  the late click of the tap that opened a panel does nothing; the
  *            panel takes the focus, and Tab stays inside it
  *
@@ -165,15 +169,27 @@ try {
     check('title: ' + (phone ? 'phone words' : 'keyboard words'), phone
       ? has(words, /^Tap to fire/) && !has(words, /SPACE|click|M mutes/)
       : has(words, /SPACE/) && has(words, /M mutes/), words.join(' | '));
-    check('title: the best score is shown', has(words, /^BEST$/));
+    check('title: the best score is shown', has(words, /^BEST$/) && has(words, /^4,210$/));
+    const verb = phone ? 'TAP' : 'CLICK';
+    check(`title: the button says ${verb}`, words.includes(verb + ' TO START'), words.join(' | '));
 
     /* A run with everything the HUD can show. */
     await act(page, () => { const g = window.__SKYHOOK.game; g.start(4242); });
     await page.waitForTimeout(300);
     judge('run', await page.evaluate(readScreen));
     await act(page, () => window.__SKYHOOK.game.pause());
-    judge('pause', await page.evaluate(readScreen));
+    await act(page, () => {
+      const g = window.__SKYHOOK.game, real = g._drawGuide;
+      window.guides = 0;
+      g._drawGuide = function () { window.guides++; return real.apply(this, arguments); };
+    });
+    words = judge('pause', await page.evaluate(readScreen));
+    check('pause: score, best and metres are drawn after the scrim, and the button says ' + verb,
+      words.indexOf('4,210') > words.indexOf('PAUSED') && has(words, / m$/) && words.includes(verb + ' TO RESUME'), words.join(' | '));
+    check('pause: no aim guide', (await act(page, () => window.guides)) === 0);
     await act(page, () => window.__SKYHOOK.game.resume());
+    await page.evaluate(readScreen);
+    check('...and it is back after the resume', (await act(page, () => window.guides)) > 0);
 
     await finishRun(page);
     words = judge('game over, run parked', await page.evaluate(readScreen), { band: true });
@@ -201,9 +217,19 @@ try {
     await act(page, () => window.SK.UI.open('board'));
     await page.waitForSelector('#ol-list .ol-row');
     await judgePanel('leaderboard, signed in', page, 'ol');
+    await page.click('#ol-done');
+    check('BACK TO GAME closes the leaderboard', !(await page.locator('#ol').isVisible()));
+    await act(page, () => window.SK.UI.open('board'));
+    await page.waitForSelector('#ol-list .ol-row');
     await page.click('#ol-delete-account');
     await judgePanel('delete account question', page, 'ol');
+    check('the question stands alone', await page.evaluate(() =>
+      !document.getElementById('ol-list').getClientRects().length && !document.getElementById('ol-signout').getClientRects().length
+      && document.getElementById('ol-title').textContent === 'DELETE ACCOUNT'));
     await page.click('#ol-delete-keep');
+    check('...and the board comes back after it', await page.evaluate(() =>
+      document.getElementById('ol-list').getClientRects().length > 0
+      && document.getElementById('ol-title').textContent === 'GLOBAL LEADERBOARD'));
     await page.click('#ol-signout');
     await page.waitForFunction('window.__SKYHOOK.game.online.signedIn === false');
     await judgePanel('leaderboard, signed out', page, 'ol');
@@ -222,7 +248,19 @@ try {
     check('create account fits without scrolling', (await fits()) <= 0, String(await fits()));
     await page.click('#ol-close');
 
+    /* The game's hull sprite is painted for a 46-unit ship; blown up to the
+       size of the preview, its pixels show. */
+    await act(page, () => {
+      const real = CanvasRenderingContext2D.prototype.drawImage;
+      window.blits = [];
+      CanvasRenderingContext2D.prototype.drawImage = function (img) {
+        if (this.canvas.id === 'sh-canvas') window.blits.push(img.width + 'x' + img.height);
+        return real.apply(this, arguments);
+      };
+    });
     await act(page, () => window.SK.UIShip.open());
+    const blits = await act(page, () => window.blits);
+    check('ship: the hull in the preview is not a sprite', blits.length > 0 && !blits.includes('148x148'), blits.join(', '));
     await judgePanel('ship', page, 'sh');
     check('ship: everything fits without scrolling', (await scrolls(page)) <= 0, String(await scrolls(page)));
     check('ship: DONE is on the screen', await doneVisible(page));
@@ -263,6 +301,108 @@ try {
     words = judge('game over, no backend', await alone.evaluate(readScreen), { band: true });
     check('game over with no best yet: no "BEST 0"', !has(words, /BEST/), words.join(' | '));
     await offline.close();
+  }
+
+  console.log('\n360x640 in a wider font');
+  {
+    const wide = page => page.addStyleTag({ content:
+      '* { font-family: Roboto, Arial, "Liberation Sans", "DejaVu Sans", sans-serif !important; }' });
+    const s = await stub({ google: true, top: true, admin: true });
+    const context = await browser.newContext(SIZES['360x640']);
+    const page = await openGame(context, s.url);
+    await wide(page);
+    await act(page, () => window.SK.UI.open('auth'));
+    await judgePanel('sign in, wide font', page, 'ol');
+    await act(page, () => window.SK.UI.close());
+    await signIn(page);
+    await page.waitForFunction('window.SK.Ship.isChampion()');
+    await act(page, () => window.SK.UI.open('board'));
+    await page.waitForSelector('#ol-list .ol-row');
+    await judgePanel('leaderboard, wide font', page, 'ol');
+    const line = await page.evaluate(() => {
+      const tops = [...document.querySelectorAll('#ol-account-links .ol-link')].map(n => n.getBoundingClientRect().top);
+      return tops.length === 3 && new Set(tops).size === 1;
+    });
+    check('the account links are on one line', line);
+    await act(page, () => window.SK.UI.close());
+    await act(page, () => window.SK.UIShip.open());
+    await judgePanel('ship, wide font', page, 'sh');
+    check('ship, wide font: DONE is on the screen', await doneVisible(page));
+    await context.close();
+  }
+
+  console.log('\nno connection, and calm motion');
+  {
+    const s = await stub();
+    const context = await browser.newContext({ ...SIZES['390x844'], reducedMotion: 'reduce' });
+    const page = await openGame(context, s.url);
+    await settled(page);
+    const glow = t => act(page, at => {
+      const g = window.__SKYHOOK.game, real = g._drawPrimaryButton; let seen = null;
+      g.titleT = at;
+      g._drawPrimaryButton = function (c, r, l, a, blur) { seen = blur; };
+      try { g.render(window.__SKYHOOK.canvas.getContext('2d')); } finally { g._drawPrimaryButton = real; }
+      return seen;
+    }, t);
+    const glows = [await glow(0), await glow(0.4), await glow(1.1)];
+    check('with reduced motion the button glow stands still', glows[0] > 0 && new Set(glows).size === 1, glows.join(' '));
+
+    /* The board while it loads, with nobody on it, and out of reach: in each
+       the bright button is the one thing worth pressing. */
+    const load = () => page.evaluate(() => {
+      const list = document.getElementById('ol-list'), art = document.getElementById('ol-art');
+      return {
+        ghosts: list.querySelectorAll('.ol-ghost').length,
+        rows: list.querySelectorAll('.ol-row').length,
+        art: art.getClientRects().length > 0 && art.getContext('2d').getImageData(0, 0, art.width, art.height).data.some(v => v),
+        bright: [...document.querySelectorAll('#ol .ol-btn-primary')].filter(b => b.getClientRects().length).map(b => b.id).join()
+      };
+    });
+    const is = (l, ghosts, rows, art, bright) => l.ghosts > 0 === ghosts && l.rows > 0 === rows && l.art === art && l.bright === bright;
+    let l, letGo;
+    const held = new Promise(r => { letGo = r; });
+    await page.route('**/rest/v1/**', async r => { await held; await r.fulfill({ json: [] }); });
+    await act(page, () => window.SK.UI.open('board'));
+    l = await load();
+    check('leaderboard, loading: grey rows stand in for the scores', is(l, true, false, false, 'ol-signin'), JSON.stringify(l));
+    letGo();
+    await page.waitForSelector('#ol-art:not([hidden])');
+    l = await load();
+    check('leaderboard, empty: a picture, and BACK TO GAME is the bright one', is(l, false, false, true, 'ol-done'), JSON.stringify(l));
+    await judgePanel('leaderboard, empty', page, 'ol');
+    await act(page, () => window.SK.UI.close());
+    await page.unroute('**/rest/v1/**');
+
+    await page.route('**/rest/v1/**', r => r.abort());
+    await act(page, () => window.SK.UI.open('board'));
+    await page.waitForSelector('#ol-retry:not([hidden])');
+    l = await load();
+    check('leaderboard, no connection: a picture, and TRY AGAIN is the bright one', is(l, false, false, true, 'ol-retry'), JSON.stringify(l));
+    await judgePanel('leaderboard, no connection', page, 'ol');
+    await page.unroute('**/rest/v1/**');
+    await page.click('#ol-retry');
+    await page.waitForSelector('#ol-list .ol-row');
+    l = await load();
+    check('TRY AGAIN loads the board and goes away', is(l, false, true, false, 'ol-signin'), JSON.stringify(l));
+    await act(page, () => window.SK.UI.close());
+
+    await act(page, () => window.SK.UI.open('auth'));
+    const marked = () => page.evaluate(() => [...document.querySelectorAll('#ol-auth input')]
+      .filter(i => i.getAttribute('aria-invalid') === 'true').map(i => i.id).join());
+    await page.route('**/auth/v1/token**', r => r.fulfill({
+      status: 400, json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' } }));
+    await page.fill('#ol-email', 'nobody@example.invalid');
+    await page.fill('#ol-password', 'not-the-password');
+    await page.tap('#ol-submit');
+    await page.waitForSelector('#ol-auth-msg.is-error');
+    const wrong = await marked();
+    await page.fill('#ol-password', 'another-password');
+    check('sign in refused: the fields it is about are marked until they change',
+      wrong === 'ol-email,ol-password' && !(await marked()).includes('ol-password'), `${wrong} / ${await marked()}`);
+
+    const faces = await page.evaluate(() => [...document.fonts].map(f => `${f.family} ${f.weight} ${f.status}`));
+    check('the fonts are loaded', faces.length === 3 && faces.every(f => f.endsWith(' loaded')), faces.join(', '));
+    await context.close();
   }
 
   console.log('\na phone held sideways');

@@ -101,6 +101,7 @@
   var PREVIEW_THRUST = 0.62;
   /* Nose up and to the right, the way the ship leaves an orbit. */
   var PREVIEW_ANG = -0.32;
+  var PREVIEW_FADE = 40;
   /* Star positions as fractions of the box, so every width gets the same sky. */
   var PREVIEW_STARS = [[0.05, 0.22], [0.13, 0.80], [0.22, 0.12], [0.31, 0.90],
     [0.44, 0.10], [0.52, 0.86], [0.70, 0.14], [0.76, 0.78], [0.88, 0.26], [0.95, 0.64]];
@@ -141,15 +142,24 @@
        would look exactly like a customiser that does nothing. While they
        wear the crown the gold ship is drawn beside it, smaller and labelled,
        because that is what they actually fly until somebody beats them. */
-    var opts = { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.saved() };
+    var opts = { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.saved(), live: true };
     var s = h / 120, low = h < 100;
     if (!SK.Ship.isChampion()) {
-      SK.Rocket.draw(ctx, w * 0.60, h * 0.46, PREVIEW_ANG, 17 * s, PREVIEW_T, opts);
+      /* Past this size the plume runs out of the box before the ship does. */
+      SK.Rocket.draw(ctx, w * 0.64, h * 0.46, PREVIEW_ANG, 17 * Math.min(s, 1.15), PREVIEW_T, opts);
       return;
     }
     SK.Rocket.draw(ctx, w * 0.34, h * 0.42, PREVIEW_ANG, (low ? 15 : 13) * s, PREVIEW_T, opts);
     SK.Rocket.draw(ctx, w * 0.82, h * 0.40, PREVIEW_ANG, (low ? 12 : 10) * s, PREVIEW_T,
-      { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.GOLD });
+      { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.GOLD, live: true });
+    /* Two ships leave no room for a whole plume, so it fades out at the edge
+       instead of being cut there. */
+    ctx.fillStyle = bg;
+    for (i = 0; i < PREVIEW_FADE; i++) {
+      ctx.globalAlpha = 1 - i / PREVIEW_FADE;
+      ctx.fillRect(i, 0, 1, h);
+    }
+    ctx.globalAlpha = 1;
     ctx.save();
     ctx.font = '700 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -229,10 +239,10 @@
 
     var cap = doc.createElement('span');
     cap.className = 'sh-cap';
-    cap.textContent = locked ? '#1' : name;
+    cap.textContent = locked ? '' : name;            // the crown's: sync()
     b.appendChild(cap);
 
-    var cell = { node: b, hex: hex, name: name, locked: !!locked, blocked: '' };
+    var cell = { node: b, cap: cap, hex: hex, name: name, locked: !!locked, blocked: '' };
     b.addEventListener('click', function () { pick(cell); });
     return cell;
   }
@@ -267,6 +277,7 @@
     for (var i = 0; i < cells.length; i++) {
       var c = cells[i];
       var on = c.locked ? crowned : (c.hex === mine);
+      if (c.locked) c.cap.textContent = crowned ? 'You, #1' : 'Reach #1';
       /* Re-asked on every sync, not cached: whether Ice is a legal WINDOW
          depends on what the BODY is right now. */
       c.blocked = (c.locked || on) ? '' : SK.Ship.why(part, c.hex);
@@ -294,7 +305,7 @@
 
   /* ---------------------------------------------------------------- state */
 
-  function message(s) { el['sh-msg'].textContent = s || ''; }
+  function message(s) { el['sh-msg'].textContent = s || 'Pick a part, then its colour.'; }
 
   function syncCrown() {
     var note = el['sh-crown'];
@@ -305,7 +316,7 @@
        hull via ?gold=1 is told it is a preview, because the alternative is a
        panel that congratulates them on a rank they do not have. */
     note.textContent = SK.Ship.isCrowned()
-      ? 'You are #1. Your whole ship is gold while you hold the top spot - the paint you choose here is what you fly when you lose it.'
+      ? 'You are #1. Your whole ship is gold while you hold the top spot. The paint you choose here is what you fly when you lose it.'
       : 'Preview: this is the #1 hull. It is not yours until you top the leaderboard.';
   }
 
