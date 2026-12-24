@@ -112,15 +112,16 @@ function wantsOut(g, rnd) {
 
 const STAR_TIP = /stars? sling/i;
 const PLANET_TIP = /sideways/i;
+const AMBER_TIP = /Amber anchors release you/;
 
-const seen = { planet: [], star: [] };
+const seen = { planet: [], star: [], amber: [] };
 for (let s = 1; s <= 400; s++) {
   const g = newRun(s * 31);
   const rnd = mulberry32(s * 77);
   let left = null;
   const release = g._release;
-  g._release = function () {
-    if (this.player.node) left = this.player.node.kind;
+  g._release = function (forced) {
+    if (this.player.node) left = forced ? 'amber' : this.player.node.kind;
     return release.apply(this, arguments);
   };
   for (let f = 0; f < 60 * 240 && g.state === 'playing'; f++) {
@@ -130,7 +131,7 @@ for (let s = 1; s <= 400; s++) {
   if (g.state !== 'playing' && g.cause === 'edge') seen[left].push({ seed: s * 31, text: overText(g) });
 }
 
-console.log(`      side exits collected: ${seen.planet.length} off a planet, ${seen.star.length} off a star\n`);
+console.log(`      side exits collected: ${seen.planet.length} off a planet, ${seen.star.length} off a star, ${seen.amber.length} thrown off by an amber body\n`);
 check('the sample holds side exits off both kinds of body',
   seen.planet.length >= 20 && seen.star.length >= 20,
   `${seen.planet.length} planet, ${seen.star.length} star`);
@@ -142,6 +143,23 @@ check('a launch off a planet never gets the star tip', badPlanet.length === 0,
   badPlanet.length ? `${badPlanet.length} of ${seen.planet.length}, e.g. seed ${badPlanet[0].seed}` : `${seen.planet.length} runs`);
 check('a launch off a star still gets the star tip', badStar.length === 0,
   badStar.length ? `${badStar.length} of ${seen.star.length}, e.g. seed ${badStar[0].seed}` : `${seen.star.length} runs`);
+
+/* An amber body lets go of the ship by itself. A tip about when to let go
+   would correct a choice the player never made. */
+for (const cause of ['edge', 'fell']) {
+  for (const kind of ['planet', 'star']) {
+    const g = newRun(4242);
+    for (let i = 0; i < 40; i++) g.update(1 / 120);
+    g.player.node.kind = kind;
+    g._release(true);
+    g.die(cause);
+    const text = overText(g);
+    check(`"${cause}" after an amber ${kind} ran out explains the amber body`,
+      AMBER_TIP.test(text) && !STAR_TIP.test(text) && !PLANET_TIP.test(text));
+  }
+}
+const badAmber = bad(seen.amber, AMBER_TIP, /sideways|sling/i);
+check('...and so does every one of those side exits in the sample', badAmber.length === 0, `${seen.amber.length} runs`);
 
 /* The other two endings keep their own line, whatever the ship left. */
 for (const kind of ['planet', 'star']) {

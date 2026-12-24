@@ -109,10 +109,11 @@
   var STALL_MAX    = 0.25;     // a longer gap is a stall, not slow rendering
   /* A GAMEPLAY rate guard: two actions this close together on the sim clock
      count as one. It is NOT what stops the browser's synthesised events (the
-     mousedown after a touchstart, a second finger): those are measured on the
-     wall clock and are stopped in js/main.js, by its pointerdown-only binding,
-     preventDefault, the isPrimary check and TOUCH_GHOST_MS. Do not delete any
-     of those because this exists (issue #22).
+     mousedown after a touchstart, a second finger). js/main.js stops those,
+     with its pointerdown-only binding, preventDefault and the isPrimary check,
+     and, in the fallback for browsers without Pointer Events, with
+     TOUCH_GHOST_MS, a wall-clock window. Do not delete any of those because
+     this exists (issue #22).
      120 ms was wide enough to delete deliberate human taps - silently, with
      zero feedback, which reads as "the game ignored me" rather than as lag;
      40 ms is shorter than any human double tap. On the SIM clock because a
@@ -204,12 +205,21 @@
      has two, because the mistake differs with the body the ship left: a star
      throws you out by its pull, a planet only if you let go while pointing
      across the column. See _deathTip(). */
+  /* Two lines each: at a size a phone can read, no tip fits on one. */
   var FIX = {
-    fell:  'Release on the way UP - a downward launch has nothing to catch',
-    meteor: 'Meteoroids drift OFF the direct line - a clean release clears them',
-    edgeStar:   'Stars sling you far - let go of one earlier than you would a planet',
-    edgePlanet: 'You flew off sideways - let go when the nose points at the next hook',
-    decay: 'Amber anchors release you when their timer expires'
+    fell:       ['Release on the way UP -', 'a downward launch has nothing to catch'],
+    meteor:     ['Meteoroids drift OFF the direct line -', 'a clean release clears them'],
+    edgeStar:   ['Stars sling you far - let go of one', 'earlier than you would a planet'],
+    edgePlanet: ['You flew off sideways - let go when', 'the nose points at the next hook'],
+    decay:      ['Amber anchors release you', 'when their timer expires']
+  };
+
+  /* Text and line colours of the still screens (title, pause, game over).
+     Opaque, so their contrast does not depend on what is drawn behind them. */
+  var INK = {
+    hi: '#ffffff', bright: '#dff0ff', body: '#b9d8ec', muted: '#8fb2ca',
+    cyan: '#35e6ff', amber: '#ffd75e', danger: '#ff8ca3',
+    onCyan: '#04121a', button: '#e3f4ff'
   };
 
   function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -307,28 +317,25 @@
     this.tele = newTelemetry();
 
     /* Tap targets. Hit-tested BEFORE the generic "tap anywhere" action, so a
-       results screen that later grows a purchase button cannot be triggered
-       by a stray retry tap. Sized in logical units but chosen so they clear
-       48 CSS px on the smallest sane phone (390x844 => scale 0.81). */
-    this.muteRect  = { x: W - 56, y: 16, w: 40, h: 40 };          // drawn size
-    this.muteHit   = { x: W - 66, y: 6,  w: 60, h: 60 };          // 48.7 CSS px @390w
-    this.retryRect = { x: W / 2 - 130, y: 640, w: 260, h: 64 };   // 211x52 CSS px
+       button on a still screen cannot be triggered by a stray retry tap.
+       Sized in logical units, chosen so every one is at least 44 CSS px high
+       and wide on a 360x640 phone, where one logical unit is 0.727 CSS px
+       (test/screens.mjs measures it). */
+    this.muteRect  = { x: 424, y: 16, w: 40, h: 40 };          // drawn size
+    this.muteHit   = { x: 412, y: 4,  w: 64, h: 64 };
+    /* One primary slot: TAP TO START and TAP TO RETRY are the same button in
+       the same place, so the first tap and every retry land where the thumb
+       already is. */
+    this.retryRect = { x: 20, y: 640, w: 440, h: 68 };
 
     /* ---- customise ----------------------------------------------------
-       Unlike the leaderboard buttons below, this one does NOT depend on a
-       backend: painting your ship is a local, offline feature, so the button
-       is on the title screen of every build. It sits directly under the TAP
-       TO START copy rather than in the crowded bottom band, because the one
-       thing it has to be is FOUND - the feature existed for a day in a build
-       where the only way to reach it was to know it was there, which is the
-       same as it not existing. Sized to the LEADERBOARD button below rather
-       than to a number of its own - 232x44 logical is 188x36 CSS px on a
-       390-wide phone. That is under the 44 CSS px tap-target guidance, and it
-       is the size every panel button in this game has always been; making
-       this one bigger than its neighbour would buy 8 px and cost the row its
-       alignment. If the guidance is to be met it has to be met by all three,
-       which is its own change. */
-    this.shipRect = { x: W / 2 - 116, y: 572, w: 232, h: 44 };
+       Unlike the leaderboard and sign-in buttons below, this one does NOT
+       depend on a backend: painting your ship is a local, offline feature, so
+       the button is on the still screens of every build. With a backend it
+       shares a row with LEADERBOARD; without one it sits alone in the middle
+       of that row (the Solo rects). */
+    this.shipRect     = { x: 20,  y: 730, w: 214, h: 62 };
+    this.shipRectSolo = { x: 100, y: 730, w: 280, h: 62 };
 
     /* ---- customise, mid-session (2026-09-23) ----------------------------
        Leo: "user is not able to change spaceship after start playing". The
@@ -344,28 +351,28 @@
                     long as the player likes and the run comes back exactly
                     where it stopped. Closing the panel leaves the game
                     PAUSED - resuming is still the player's own tap.
-         GAME OVER  under the retry block, after RETRY_LOCK like its
+         GAME OVER  under the retry button, after RETRY_LOCK like its
                     neighbours. The next run flies the new paint.
 
        Neither screen was reachable on purpose before: PAUSED only happened
        when the tab was backgrounded. pauseRect is the HUD button that makes
        it a thing a player can choose (P / Esc do the same), placed beside
        mute so the top-right corner stays the one place for game controls. */
-    this.pauseRect = { x: W - 108, y: 16, w: 40, h: 40 };          // drawn size
-    this.pauseHit  = { x: W - 122, y: 6,  w: 55, h: 60 };          // ends 1 unit short of muteHit: no shared edge
-    this.shipRectPause = { x: W / 2 - 116, y: 492, w: 232, h: 44 };
-    /* Two rows, like the bottom band on the title: with a backend it sits
-       under LEADERBOARD, without one it takes LEADERBOARD's row. */
-    this.shipRectOver     = { x: W / 2 - 110, y: 782, w: 220, h: 46 };
-    this.shipRectOverSolo = { x: W / 2 - 110, y: 720, w: 220, h: 46 };
+    this.pauseRect = { x: 348, y: 16, w: 40, h: 40 };          // drawn size
+    this.pauseHit  = { x: 336, y: 4,  w: 64, h: 64 };          // 12 units short of muteHit
+    /* The pause controls stand at the top because the frozen ship is in the
+       lower half. resumeRect is drawn only: a tap anywhere resumes. */
+    this.resumeRect    = { x: 20,  y: 216, w: 440, h: 68 };
+    this.shipRectPause = { x: 100, y: 306, w: 280, h: 62 };
+    this.shipRectOver     = this.shipRect;
+    this.shipRectOverSolo = this.shipRectSolo;
 
     /* ---- online (accounts + global leaderboard) -----------------------
        The game does not know what Supabase is and never will. It owns two
-       things: a flag saying whether an account layer exists at all, and two
-       hit rects that ask for it. js/ui_online.js sets `online` and installs
-       `onUi`; with no js/config.js filled in, `ready` stays false, the two
-       buttons are never drawn, nothing is hit-testable, and every screen is
-       pixel-identical to the build that shipped before this feature.
+       things: a few flags saying what the account layer can do right now, and
+       the hit rects that ask for it. js/ui_online.js sets `online` and installs
+       `onUi`; with no js/config.js filled in, `ready` stays false, those
+       buttons are never drawn and nothing of them is hit-testable.
        That is the contract: playing NEVER requires an account, and a dead
        backend costs nobody a run. */
     this.online = {
@@ -373,11 +380,14 @@
       signedIn: false,
       username: '',
       rank: 0,            // global rank of the run just finished, 0 = unknown
-      status: ''          // one short line for the game-over screen
+      status: '',         // one short line for the game-over screen
+      canSignIn: false,   // signed out, and signing in would change something
+      runWaiting: false   // a run is parked on this device until they sign in
     };
     this.onUi = null;     // function (event, payload, game) - installed by the UI layer
-    this.boardRect     = { x: W / 2 - 116, y: 794, w: 232, h: 44 }; // title screen
-    this.boardRectOver = { x: W / 2 - 110, y: 720, w: 220, h: 46 }; // game over
+    this.boardRect     = { x: 246, y: 730, w: 214, h: 62 };
+    this.boardRectOver = this.boardRect;
+    this.signInRect    = { x: 20, y: 804, w: 440, h: 62 };          // title + game over
 
     this.tutorialDone = SK.Store.get('skyhook.tutorialComplete', '0') === '1';
     this.tutorial = false;
@@ -889,11 +899,22 @@
      draw, so the button cannot be drawn in one place and tapped in another. */
   Game.prototype._shipRectNow = function () {
     if (typeof this.onUi !== 'function') return null;
+    if (this.state === 'title' && !this.online.ready) return this.shipRectSolo;
     if (this.state === 'title') return this.shipRect;
     if (this.state === 'paused') return this.shipRectPause;
     if (this.state === 'over' && this.overT > RETRY_LOCK) {
       return this.online.ready ? this.shipRectOver : this.shipRectOverSolo;
     }
+    return null;
+  };
+
+  /* The same for the sign-in button. On game over it needs a run that is
+     really waiting on this device: without one, signing in would put nothing
+     on the board and the label would be a false promise. */
+  Game.prototype._signInRectNow = function () {
+    if (typeof this.onUi !== 'function' || !this.online.ready || !this.online.canSignIn) return null;
+    if (this.state === 'title') return this.signInRect;
+    if (this.state === 'over' && this.overT > RETRY_LOCK && this.online.runWaiting) return this.signInRect;
     return null;
   };
 
@@ -939,6 +960,12 @@
         this._ui('openBoard', null);
         return;
       }
+    }
+
+    var signIn = this._signInRectNow();
+    if (onCanvas && signIn && inRect(signIn, lx, ly)) {
+      this._ui('openSignIn', null);
+      return;
     }
 
     if (this.state === 'over' && this.overT > RETRY_LOCK) {
@@ -1504,8 +1531,12 @@
 
   /* ---------------- rendering -------------------------------------- */
 
+  function font(weight, size) {
+    return weight + ' ' + size + 'px "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+  }
+
   function txt(ctx, s, x, y, size, color, align, weight, glow, glowSize) {
-    ctx.font = (weight || 700) + ' ' + size + 'px "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+    ctx.font = font(weight || 700, size);
     ctx.textAlign = align || 'center';
     ctx.textBaseline = 'alphabetic';
     if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = glowSize || 18; }
@@ -1828,45 +1859,82 @@
     ctx.globalAlpha = 1;
   };
 
-  /* A quiet, hit-tested secondary button: same neon-outline language as Retry
-     but never pulsing, because it must not compete with the primary action on
-     either screen. Retry is deliberately NOT refactored onto this - it is
-     proven code on the hottest screen in the game, and a shared helper would
-     put a new bug one edit away from it. */
-  Game.prototype._drawPanelButton = function (ctx, r, label, alpha, swatch) {
-    var a = clamp(alpha === undefined ? 1 : alpha, 0, 1);
-    ctx.save();
-    ctx.fillStyle = 'rgba(53,230,255,' + (0.07 * a).toFixed(3) + ')';
-    ctx.strokeStyle = 'rgba(53,230,255,' + (0.38 * a).toFixed(3) + ')';
-    ctx.lineWidth = 1.5;
+  function roundedRect(ctx, r, radius) {
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, 10);
+    if (ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, radius);
     else ctx.rect(r.x, r.y, r.w, r.h);
+  }
+
+  /* The one filled button in the game: START, RETRY, RESUME. `glow` is the
+     size of the light around it; the label never fades with it. */
+  Game.prototype._drawPrimaryButton = function (ctx, r, label, alpha, glow) {
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    var g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    g.addColorStop(0, '#7df2ff');
+    g.addColorStop(1, INK.cyan);
+    ctx.fillStyle = g;
+    ctx.shadowColor = 'rgba(53,230,255,0.75)';
+    ctx.shadowBlur = glow;
+    roundedRect(ctx, r, 14);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    txt(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 10, 28, INK.onCyan, 'center', 800);
+    ctx.restore();
+  };
+
+  function breathe(t) { return 14 + 14 * (0.5 + 0.5 * Math.sin(t * 4)); }
+
+  /* A quiet, hit-tested secondary button. It never moves, because it must not
+     compete with the primary action on any screen. */
+  Game.prototype._drawPanelButton = function (ctx, r, label, alpha, swatch) {
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha === undefined ? 1 : alpha, 0, 1);
+    ctx.fillStyle = 'rgba(14,34,58,0.92)';
+    ctx.strokeStyle = 'rgba(53,230,255,0.50)';
+    ctx.lineWidth = 1.5;
+    roundedRect(ctx, r, 12);
     ctx.fill();
     ctx.stroke();
-    ctx.restore();
 
     /* A filled dot in the ship's current body colour (the rim and fins - the
-       part that reads as "the ship's colour" at a glance), inset at the left. It is the
-       button's second job: a label alone says a customiser EXISTS, a live
-       swatch says what it is currently set to and that tapping it will change
-       something visible. It is also the cheapest possible confirmation that a
-       tap in the panel landed - close the panel and the dot has moved on. */
-    var pad = 0;
+       part that reads as "the ship's colour" at a glance). It is the button's
+       second job: a label alone says a customiser EXISTS, a live swatch says
+       what it is currently set to and that tapping it will change something
+       visible. It is also the cheapest possible confirmation that a tap in the
+       panel landed - close the panel and the dot has moved on. Dot and label
+       are centred together, as one group. */
+    var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (swatch) {
-      var cx = r.x + 22, cy = r.y + r.h / 2;
-      ctx.save();
-      ctx.globalAlpha = a;
+      ctx.font = font(700, 17);
+      var left = cx - (26 + ctx.measureText(label).width) / 2;
       ctx.fillStyle = swatch;
-      ctx.beginPath(); ctx.arc(cx, cy, 8, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(left + 8, cy, 8, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      ctx.restore();
-      pad = 12;          // keep the label optically centred in what is left
+      txt(ctx, label, left + 26, cy + 6, 17, INK.button, 'left', 700);
+    } else {
+      txt(ctx, label, cx, cy + 6, 17, INK.button, 'center', 700);
     }
-    txt(ctx, label, r.x + pad + (r.w - pad) / 2, r.y + r.h / 2 + 6, 16,
-      'rgba(200,235,255,' + (0.92 * a).toFixed(2) + ')', 'center', 700);
+    ctx.restore();
+  };
+
+  /* Amber, so the one button that leads to a form does not read as a third
+     door to the same place as its neighbours. */
+  Game.prototype._drawSignInButton = function (ctx, label, alpha) {
+    var r = this._signInRectNow();
+    if (!r) return;
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.fillStyle = 'rgba(6,9,26,0.55)';
+    ctx.strokeStyle = 'rgba(255,215,94,0.55)';
+    ctx.lineWidth = 1.5;
+    roundedRect(ctx, r, 12);
+    ctx.fill();
+    ctx.stroke();
+    txt(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 6, 17, INK.amber, 'center', 700);
+    ctx.restore();
   };
 
   Game.prototype._drawHud = function (ctx) {
@@ -1892,8 +1960,8 @@
       ctx.restore();
     }
 
-    txt(ctx, 'BEST ' + this.best, 20, 38, 15, 'rgba(160,200,230,0.7)', 'left', 600);
-    txt(ctx, this.altitude + ' m', 20, 60, 15, 'rgba(160,200,230,0.45)', 'left', 600);
+    txt(ctx, 'BEST ' + this.best, 20, 38, 16, 'rgba(160,200,230,0.7)', 'left', 600);
+    txt(ctx, this.altitude + ' m', 20, 60, 16, 'rgba(160,200,230,0.75)', 'left', 600);
     if (this.state === 'playing') this._drawPause(ctx);
     this._drawMute(ctx);
   };
@@ -1917,9 +1985,9 @@
   /* The CUSTOMISE SHIP button, wherever the current screen has one. The dot
      is the body colour the player is flying (gold while crowned). */
   Game.prototype._drawShipButton = function (ctx, alpha) {
-    var r = this._shipRectNow();
-    if (!r) return;
-    this._drawPanelButton(ctx, r, 'CUSTOMISE SHIP', alpha, SK.Ship ? SK.Ship.current().body : null);
+    var shipRect = this._shipRectNow();
+    if (!shipRect) return;
+    this._drawPanelButton(ctx, shipRect, 'CUSTOMISE SHIP', alpha, SK.Ship ? SK.Ship.current().body : null);
   };
 
   /* The first screen. It is the game's only advertisement, so everything on
@@ -1935,7 +2003,7 @@
        - the controls line names every input that works, not just the touch
          one, since the game is played on desktop too. */
   Game.prototype._drawTitle = function (ctx) {
-    var cx = W / 2, cy = 352, r = 88;
+    var cx = W / 2, cy = 304, r = 88;
     /* The demo used to orbit at a fixed 1.5 rad/s - a 4.19 s lap, against a
        real opening lap of well under 1.5 s. It was advertising a different,
        much calmer game than the one behind the tap. Drive it with the SAME
@@ -1964,53 +2032,37 @@
     SK.Rocket.draw(ctx, px, py, a + Math.PI / 2, PLAYER_R * 1.35, this.titleT,
       { burn: 0.30 + 0.30 * Math.sin(this.titleT * 2.2), thrust: 0.5 });
 
-    txt(ctx, 'SKYHOOK', W / 2, 182, 62, '#ffffff', 'center', 800, 'rgba(53,230,255,0.9)', 30);
-    txt(ctx, 'O R B I T   -   R E L E A S E   -   C L I M B', W / 2, 216, 13, 'rgba(150,210,240,0.75)', 'center', 600);
-
-    /* The old CTA said "TAP / SPACE - to let go of the tether", but the first
-       tap does not release anything: it starts the run. Say what the button
-       actually does, then say what the NEXT one does - and name the keys,
-       which the touch-only copy never did. */
-    var blink = 0.65 + 0.35 * Math.sin(this.titleT * 4);
-    txt(ctx, 'TAP TO START', W / 2, 512, 26, 'rgba(255,255,255,' + blink.toFixed(2) + ')', 'center', 800, 'rgba(53,230,255,0.6)', 16);
-    txt(ctx, 'Tap, click or SPACE fires the thruster and lets go.', W / 2, 540, 13, 'rgba(150,190,220,0.72)', 'center', 500);
-    txt(ctx, 'The next hook connects itself.   M mutes.', W / 2, 560, 13, 'rgba(150,190,220,0.55)', 'center', 500);
-
-    /* Drawn before the legend so the legend's glows are never occluded by a
-       flat panel, and outside the online/offline branch below: the customiser
-       is the same button on both layouts. */
-    if (typeof this.onUi === 'function') {
-      this._drawPanelButton(ctx, this.shipRect, 'CUSTOMISE SHIP', 1,
-        SK.Ship ? SK.Ship.current().body : null);
+    /* A new player has no best yet, and a big zero is not a welcome. */
+    if (this.best > 0) {
+      txt(ctx, 'BEST', 20, 42, 16, INK.muted, 'left', 700);
+      txt(ctx, String(this.best), 66, 42, 22, INK.amber, 'left', 800);
     }
 
-    /* 638 before the customise button existed. Moved down so the button has
-       air under the TAP TO START copy without crowding PLANET / STAR /
-       METEOROID; everything from BEST downwards is untouched, which is what
-       keeps the leaderboard button where test/leaderboard_ui.mjs clicks it. */
-    this._drawLegend(ctx, 650);
+    txt(ctx, 'SKYHOOK', W / 2, 148, 76, INK.hi, 'center', 800, 'rgba(53,230,255,0.9)', 30);
+    txt(ctx, 'O R B I T   -   R E L E A S E   -   C L I M B', W / 2, 182, 16, INK.body, 'center', 600);
 
-    /* Two layouts for the bottom band. Without a backend it is exactly the
-       one that shipped before accounts existed - same y values, same copy,
-       byte-for-byte the same screen. With a backend the BEST block moves up
-       14 px to make room for the leaderboard button and the account line,
-       which replaces the tagline: who you are signed in as is information the
-       player can act on, and "stay on screen" is a restatement of the rule the
-       legend above already teaches. */
+    /* The first tap does not release anything: it starts the run. The button
+       says that; these two lines say what the NEXT tap does. */
+    txt(ctx, 'Tap, click or SPACE fires the thruster and lets go.', W / 2, 446, 17, INK.bright, 'center', 600);
+    txt(ctx, 'The next hook connects itself. M mutes.', W / 2, 470, 17, INK.body, 'center', 500);
+
+    this._drawLegend(ctx, 528);
+
+    this._drawPrimaryButton(ctx, this.retryRect, 'TAP TO START', 1, breathe(this.titleT));
+    this._drawShipButton(ctx, 1);
+
+    /* The row above never moves with the account state: the session is
+       restored after the first frame, and a layout that depended on it would
+       jump under the thumb. Only this last line changes. */
     if (this.online.ready) {
-      txt(ctx, 'BEST', W / 2, 738, 13, 'rgba(150,190,220,0.55)', 'center', 700);
-      txt(ctx, String(this.best), W / 2, 776, 34, 'rgba(255,215,94,0.95)', 'center', 800, 'rgba(255,215,94,0.5)', 18);
       this._drawPanelButton(ctx, this.boardRect, 'LEADERBOARD', 1);
-      txt(ctx,
-        this.online.signedIn
-          ? ('signed in as ' + this.online.username)
-          : 'sign in to save your score globally',
-        W / 2, 862, 11, 'rgba(140,175,205,0.55)', 'center', 500);
+      if (this.online.signedIn) {
+        txt(ctx, this.online.username ? 'signed in as ' + this.online.username : 'signed in',
+          W / 2, 840, 16, INK.body, 'center', 600);
+      }
+      this._drawSignInButton(ctx, 'SIGN IN TO SAVE YOUR SCORES', 1);
     } else {
-      txt(ctx, 'BEST', W / 2, 752, 13, 'rgba(150,190,220,0.55)', 'center', 700);
-      txt(ctx, String(this.best), W / 2, 792, 36, 'rgba(255,215,94,0.95)', 'center', 800, 'rgba(255,215,94,0.5)', 18);
-
-      txt(ctx, 'stay on screen and the climb never ends', W / 2, 832, 12, 'rgba(140,175,205,0.5)', 'center', 500);
+      txt(ctx, 'stay on screen and the climb never ends', W / 2, 832, 16, INK.muted, 'center', 500);
     }
 
     this._drawMute(ctx);
@@ -2035,83 +2087,73 @@
     rock.x = cols[2]; rock.y = y; rock.homeX = cols[2];
     SK.Celestial.drawMeteor(ctx, rock, 13, this.titleT);
 
-    txt(ctx, 'PLANET', cols[0], y + 40, 11, 'rgba(53,230,255,0.85)', 'center', 800);
-    txt(ctx, 'gentle, forgiving', cols[0], y + 57, 10, 'rgba(140,175,205,0.6)', 'center', 500);
-    txt(ctx, 'STAR', cols[1], y + 40, 11, 'rgba(255,224,140,0.9)', 'center', 800);
-    txt(ctx, 'pulls harder, slings far', cols[1], y + 57, 10, 'rgba(140,175,205,0.6)', 'center', 500);
-    txt(ctx, 'METEOROID', cols[2], y + 40, 11, 'rgba(255,110,130,0.9)', 'center', 800);
-    txt(ctx, 'one touch and you are out', cols[2], y + 57, 10, 'rgba(140,175,205,0.6)', 'center', 500);
+    txt(ctx, 'PLANET', cols[0], y + 46, 16, INK.cyan, 'center', 800);
+    txt(ctx, 'gentle pull', cols[0], y + 67, 16, INK.body, 'center', 500);
+    txt(ctx, 'STAR', cols[1], y + 46, 16, INK.amber, 'center', 800);
+    txt(ctx, 'slings you far', cols[1], y + 67, 16, INK.body, 'center', 500);
+    txt(ctx, 'METEOROID', cols[2], y + 46, 16, INK.danger, 'center', 800);
+    txt(ctx, 'ends the run', cols[2], y + 67, 16, INK.body, 'center', 500);
   };
 
   /* The one actionable correction for the run that just ended, not a
-     restatement of the consequence. If it ended adrift right after an amber
-     node dumped us, name that; if it ended off the side, name what the ship
-     let go of - never a star the player did not touch. */
-  Game.prototype._deathTip = function () {
+     restatement of the consequence. If an amber node dumped the ship, name
+     that, wherever the flight then went: the player never chose that launch.
+     Otherwise a side exit names what the ship let go of - never a star the
+     player did not touch. */
+  Game.prototype._tipLines = function () {
     var key = this.cause;
-    if (key === 'fell' && this.lastForced) key = 'decay';
+    if ((key === 'fell' || key === 'edge') && this.lastForced) key = 'decay';
     if (key === 'edge') key = this.lastLeft === 'star' ? 'edgeStar' : 'edgePlanet';
-    return FIX[key] || '';
+    return FIX[key] || ['', ''];
   };
+  Game.prototype._deathTip = function () { return this._tipLines().join(' ').trim(); };
 
   Game.prototype._drawOver = function (ctx) {
     var t = clamp(this.overT / 0.35, 0, 1);
-    ctx.fillStyle = 'rgba(4,5,14,' + (0.74 * t).toFixed(3) + ')';
+    ctx.save();
+    ctx.globalAlpha = t;
+    ctx.fillStyle = 'rgba(4,5,14,0.80)';
     ctx.fillRect(0, 0, W, H);
 
-    var slide = (1 - t) * 26;
-    txt(ctx, 'SIGNAL LOST', W / 2, 268 - slide, 44, 'rgba(255,255,255,' + t.toFixed(2) + ')', 'center', 800, 'rgba(255,46,99,0.8)', 26);
-    txt(ctx, CAUSE[this.cause] || '', W / 2, 300 - slide, 14, 'rgba(255,140,165,' + (0.8 * t).toFixed(2) + ')', 'center', 600);
+    var slide = (1 - t) * 26, tip = this._tipLines();
+    txt(ctx, 'SIGNAL LOST', W / 2, 164 - slide, 46, INK.hi, 'center', 800, 'rgba(255,46,99,0.8)', 26);
+    txt(ctx, CAUSE[this.cause] || '', W / 2, 200 - slide, 17, INK.danger, 'center', 700);
+    txt(ctx, tip[0], W / 2, 242 - slide, 18, INK.bright, 'center', 500);
+    txt(ctx, tip[1], W / 2, 267 - slide, 18, INK.bright, 'center', 500);
 
-    txt(ctx, this._deathTip(), W / 2, 328 - slide, 14,
-      'rgba(150,210,240,' + (0.85 * t).toFixed(2) + ')', 'center', 500);
-
-    txt(ctx, 'SCORE', W / 2, 396, 13, 'rgba(150,190,220,' + (0.6 * t).toFixed(2) + ')', 'center', 700);
-    txt(ctx, String(this.score), W / 2, 456, 62, 'rgba(255,255,255,' + t.toFixed(2) + ')', 'center', 800, 'rgba(53,230,255,0.8)', 24);
-    txt(ctx, this.hooks + ' hooks   -   ' + this.altitude + ' m', W / 2, 488, 14, 'rgba(150,190,220,' + (0.6 * t).toFixed(2) + ')', 'center', 600);
+    txt(ctx, 'SCORE', W / 2, 346, 17, INK.muted, 'center', 700);
+    txt(ctx, String(this.score), W / 2, 430, 92, INK.hi, 'center', 800, 'rgba(53,230,255,0.8)', 24);
+    txt(ctx, this.hooks + ' hooks   -   ' + this.altitude + ' m', W / 2, 468, 18, INK.body, 'center', 600);
 
     if (this.newBest) {
-      var pop = 1 + 0.08 * Math.sin(this.overT * 7);
+      var pop = 1 + 0.05 * Math.sin(this.overT * 7);
       ctx.save();
-      ctx.translate(W / 2, 548);
+      ctx.translate(W / 2, 528);
       ctx.scale(pop, pop);
-      txt(ctx, 'NEW BEST!', 0, 0, 28, 'rgba(255,215,94,' + t.toFixed(2) + ')', 'center', 800, 'rgba(255,215,94,0.8)', 22);
+      txt(ctx, 'NEW BEST!', 0, 0, 32, INK.amber, 'center', 800, 'rgba(255,215,94,0.8)', 22);
       ctx.restore();
-    } else {
-      txt(ctx, 'BEST  ' + this.best, W / 2, 548, 20, 'rgba(255,215,94,' + (0.85 * t).toFixed(2) + ')', 'center', 700);
+    } else if (this.best > 0) {
+      txt(ctx, 'BEST  ' + this.best, W / 2, 526, 24, INK.amber, 'center', 700);
     }
+
+    /* One line about where this run landed globally, always in the same place.
+       The text is written by js/ui_online.js - the game does not know whether
+       it is a rank, a "saving...", or a reason it could not be saved. It only
+       gives a rank the size of a result. */
+    if (this.online.ready && this.online.status) {
+      if (this.online.status.indexOf('RANK') === 0) {
+        txt(ctx, this.online.status, W / 2, 584, 22, INK.cyan, 'center', 800);
+      } else {
+        txt(ctx, this.online.status, W / 2, 584, 17, INK.body, 'center', 600);
+      }
+    }
+    ctx.restore();
 
     if (this.overT > RETRY_LOCK) {
-      /* A real, hit-tested button - not just a word to tap near. Sized so it
-         clears 48 CSS px on the smallest sane phone, and pulsing between 0.65
-         and 1.0 rather than blinking all the way to invisible. */
-      var rr = this.retryRect;
-      var pulse = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin((this.overT - RETRY_LOCK) * 4.5));
-      ctx.save();
-      ctx.fillStyle = 'rgba(53,230,255,' + (0.10 * t).toFixed(2) + ')';
-      ctx.strokeStyle = 'rgba(53,230,255,' + (0.55 * pulse).toFixed(2) + ')';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(rr.x, rr.y, rr.w, rr.h, 12);
-      else ctx.rect(rr.x, rr.y, rr.w, rr.h);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      txt(ctx, 'TAP TO RETRY', W / 2, rr.y + 41, 24,
-        'rgba(255,255,255,' + pulse.toFixed(2) + ')', 'center', 800, 'rgba(53,230,255,0.6)', 16);
-
-      if (this.online.ready) this._drawPanelButton(ctx, this.boardRectOver, 'LEADERBOARD', t);
+      this._drawPrimaryButton(ctx, this.retryRect, 'TAP TO RETRY', t, breathe(this.overT - RETRY_LOCK));
       this._drawShipButton(ctx, t);
-    }
-
-    /* One line about where this run landed globally. Drawn in the gap between
-       the BEST block and Retry, and only when there is a backend to be
-       ranked by. The text is written by js/ui_online.js - the game does not
-       know whether it is a rank, a "saving...", or a reason it could not be
-       saved, and does not need to. */
-    if (this.online.ready && this.online.status) {
-      txt(ctx, this.online.status, W / 2, 596, 14,
-        'rgba(150,210,240,' + (0.8 * t).toFixed(2) + ')', 'center', 600);
+      if (this.online.ready) this._drawPanelButton(ctx, this.boardRectOver, 'LEADERBOARD', t);
+      this._drawSignInButton(ctx, 'SIGN IN TO GET ON THE BOARD', t);
     }
   };
 
@@ -2175,9 +2217,11 @@
     if (this.state === 'paused') {
       ctx.fillStyle = 'rgba(4,5,14,0.72)';
       ctx.fillRect(0, 0, W, H);
-      txt(ctx, 'PAUSED', W / 2, 400, 40, '#ffffff', 'center', 800, 'rgba(53,230,255,0.7)', 22);
-      txt(ctx, 'TAP TO RESUME', W / 2, 452, 20, 'rgba(255,255,255,0.85)', 'center', 700);
+      txt(ctx, 'PAUSED', W / 2, 184, 46, INK.hi, 'center', 800, 'rgba(53,230,255,0.7)', 22);
+      /* Its glow stands still: nothing moves on a paused screen. */
+      this._drawPrimaryButton(ctx, this.resumeRect, 'TAP TO RESUME', 1, 21);
       this._drawShipButton(ctx, 1);
+      this._drawMute(ctx);            // live here, so not left under the scrim
       /* The frozen rocket, over the scrim, where it stopped: a paint chosen
          from the pause menu is on the ship the moment the panel closes, not
          only after the resume tap. Reads this.time, which pause() froze, so

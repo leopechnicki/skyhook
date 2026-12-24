@@ -191,14 +191,16 @@ async function main() {
     await page.evaluate(() => window.__SKYHOOK.game.die('fell'));
     await page.waitForFunction('window.__SKYHOOK.game.state === "over" && window.__SKYHOOK.game.overT > 0.5');
     const shipOver = await page.evaluate(() => ({ ...window.__SKYHOOK.game._shipRectNow() }));
-    /* js/config.js decides whether there is a LEADERBOARD button above it;
+    /* js/config.js decides whether there is a LEADERBOARD button beside it;
        either way there must be a door, in the row the layout promises. */
     const online = await page.evaluate(() => window.__SKYHOOK.game.online.ready);
-    check(`game over has a customise door (${online ? 'under LEADERBOARD' : 'in the leaderboard row'})`,
+    check(`game over has a customise door (${online ? 'beside LEADERBOARD' : 'alone in that row'})`,
       shipOver.y === (await rect(page, online ? 'shipRectOver' : 'shipRectOverSolo')).y, JSON.stringify(shipOver));
     if (online) {
       const board = await rect(page, 'boardRectOver');
-      check('...clear of the LEADERBOARD button', shipOver.y >= board.y + board.h, `${shipOver.y} vs ${board.y + board.h}`);
+      check('...clear of the LEADERBOARD button',
+        shipOver.x + shipOver.w < board.x || board.x + board.w < shipOver.x ||
+        shipOver.y + shipOver.h < board.y || board.y + board.h < shipOver.y, JSON.stringify({ shipOver, board }));
     }
     const retry = await rect(page, 'retryRect');
     check('...clear of the RETRY button', shipOver.y >= retry.y + retry.h, `${shipOver.y} vs ${retry.y + retry.h}`);

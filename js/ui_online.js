@@ -251,11 +251,17 @@
 
   /* --------------------------------------------------------- game binding */
 
+  /* False until Online.init() has settled. Before that, "signed out" may only
+     mean "not restored yet", and a returning player would see a sign-in button
+     flash by. */
+  var settled = false;
+
   function syncGame() {
     if (!game) return;
     var s = Online.state();
     game.online.signedIn = s.signedIn;
     game.online.username = s.username;
+    game.online.canSignIn = settled && !s.signedIn && !s.readOnlyScores;
   }
 
   function setStatus(s) {
@@ -1019,14 +1025,18 @@
 
   /* ------------------------------------------------------- run submission */
 
+  var runsEnded = 0;
+
   function handleRunEnded(run) {
     var s = Online.state();
+    var thisRun = ++runsEnded;
+    if (game) game.online.runWaiting = false;
     /* Staging. Online.submitRun refuses the run on its own - this branch adds
        nothing to the SAFETY of that, it exists so the message is true. The
-       signed-out path below says "sign in to put this run on the board", and
-       on a read-only build signing in would not put it on the board, so
-       printing that line here would be teaching the tester something false
-       about the build they are testing. */
+       signed-out path below offers to sign in to get on the board, and on a
+       read-only build signing in would not do that, so making the offer here
+       would be teaching the tester something false about the build they are
+       testing. */
     if (s.readOnlyScores) {
       setStatus('staging - score not sent to the leaderboard');
       return;
@@ -1034,9 +1044,12 @@
     if (!s.signedIn) {
       /* Park it. When they sign in, flushPending sends the best one, so
          choosing to make an account later never costs them the run that made
-         them want one. */
-      Online.submitRun(run);
-      setStatus('sign in to put this run on the board');
+         them want one. The game draws the sign-in button only once the run is
+         really parked, and a late answer never speaks for a newer run. */
+      setStatus('');
+      Online.submitRun(run).then(function (res) {
+        if (game && thisRun === runsEnded) game.online.runWaiting = !!(res && res.queued);
+      });
       return;
     }
 
@@ -1071,6 +1084,7 @@
 
   function onUi(event, payload) {
     if (event === 'openBoard') { openOverlay('board'); return; }
+    if (event === 'openSignIn') { openOverlay('auth'); return; }
     if (event === 'runEnded') { handleRunEnded(payload); return; }
   }
 
@@ -1230,8 +1244,9 @@
 
     /* Consumes an OAuth return if the page was just redirected back here,
        restores a saved session, and uploads anything left queued. */
+    function initSettled() { settled = true; syncGame(); }
     Online.init().then(function () {
-      syncGame();
+      initSettled();
       /* `!Online.isRecovering()` is not defensive tidiness - without it the
          recovery flow is silently undone. The 'recovery' listener above fires
          from INSIDE init(), opens the panel and shows the new-password form;
@@ -1242,7 +1257,7 @@
          out of two correct-looking pieces. Caught by section D2 of
          test/leaderboard_ui.mjs, which is why that test asserts on the title. */
       if (open && !Online.isRecovering()) showBoard();
-    });
+    }, initSettled);
   }
 
   /* Exposed for js/main.js (the keyboard must belong to whoever is on top)
