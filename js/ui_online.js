@@ -43,7 +43,8 @@
     'ol-username-hint', 'ol-forgot', 'ol-email-field', 'ol-password-field',
     'ol-password-label', 'ol-account-links', 'ol-edit-name', 'ol-edit-password',
     'ol-password2-field', 'ol-password2', 'ol-password2-label',
-    'ol-delete-account', 'ol-delete-confirm', 'ol-delete-yes', 'ol-delete-keep'];
+    'ol-delete-account', 'ol-delete-confirm', 'ol-delete-yes', 'ol-delete-keep',
+    'ol-done', 'ol-retry', 'ol-art'];
 
   function collect() {
     for (var i = 0; i < IDS.length; i++) {
@@ -54,7 +55,8 @@
     for (var j = 0; j < SOFT_IDS.length; j++) {
       el[SOFT_IDS[j]] = doc.getElementById(SOFT_IDS[j]) || null;
     }
-    return true;
+    el.panel = el.ol.querySelector('.ol-panel');
+    return !!el.panel;
   }
 
   /* The whole point of this change: which field is the public name and which
@@ -126,14 +128,14 @@
       title: 'SIGN IN', submit: 'SIGN IN', busy: 'Signing in...',
       fields: { username: false, email: true, password: true },
       passwordAutocomplete: 'current-password',
-      toggle: 'Create an account', showForgot: true,
+      toggle: 'Create account', showForgot: true,
       fallback: 'Could not sign in.'
     },
     signup: {
       title: 'CREATE ACCOUNT', submit: 'CREATE ACCOUNT', busy: 'Creating account...',
       fields: { username: true, email: true, password: true },
       passwordAutocomplete: 'new-password',
-      toggle: 'I already have an account', showForgot: false,
+      toggle: 'Sign in instead', showForgot: false,
       fallback: 'Could not create that account.'
     },
     reset: {
@@ -193,6 +195,9 @@
      on every open/close so a pointerdown that never got its click (Escape,
      pointercancel) cannot arm the next open. */
   var downOnBackdrop = false;
+  /* False from the moment the panel opens until a press lands inside it: a
+     click before that belongs to the tap that opened the panel. */
+  var pressed = false;
   var mode = 'signin';        // a key of MODES
   var busy = false;
   var lastFocus = null;
@@ -221,14 +226,13 @@
     }
   }
 
-  /* The auth message line is the LAST element in #ol-auth - it renders below
-     the submit button, inside a panel that is `max-height: 100%;
-     overflow-y: auto`. On a short viewport (a phone in landscape, a laptop
-     with a short window) the button the player just pressed is the last thing
-     in view and the answer to it is painted off the bottom of the scroll
-     area. A truthful message nobody can see is the same bug as no message, so
-     the answer is scrolled to whenever one is written. */
+  /* The auth message line sits in a view that scrolls. On a short viewport (a
+     phone in landscape, a laptop with a short window) the answer to the button
+     the player just pressed can be painted outside the scroll area. A truthful
+     message nobody can see is the same bug as no message, so the answer is
+     scrolled to whenever one is written. */
   function revealAuthMsg() {
+    markFields();
     var node = el['ol-auth-msg'];
     if (!node || !node.scrollIntoView) return;
     /* `block: 'nearest'` scrolls the panel only if the line is genuinely out
@@ -237,6 +241,20 @@
        ignore an object; the catch covers the ones that object to it. */
     try { node.scrollIntoView({ block: 'nearest' }); }
     catch (e) { try { node.scrollIntoView(false); } catch (e2) { /* ignore */ } }
+  }
+
+  /* The boxes on screen that an error line talks about get its colour too. A line about the
+     connection names none, and marks none. */
+  function markFields() {
+    var node = el['ol-auth-msg'];
+    var said = node && node.classList.contains('is-error') ? node.textContent : '';
+    var about = { 'ol-email': /e-?mail/i, 'ol-password': /password/i, 'ol-password2': /password/i,
+      'ol-username': /\b(user)?name\b/i };
+    for (var id in about) {
+      if (!el[id]) continue;
+      if (el[id].getClientRects().length && about[id].test(said)) el[id].setAttribute('aria-invalid', 'true');
+      else el[id].removeAttribute('aria-invalid');
+    }
   }
 
   /* Anything that reaches a player goes through here: one line, bounded
@@ -251,11 +269,20 @@
 
   /* --------------------------------------------------------- game binding */
 
+  /* False until Online.init() has settled. Before that, "signed out" may only
+     mean "not restored yet", and a returning player would see a sign-in button
+     flash by. */
+  var settled = false;
+
   function syncGame() {
     if (!game) return;
     var s = Online.state();
     game.online.signedIn = s.signedIn;
     game.online.username = s.username;
+    game.online.canSignIn = settled && !s.signedIn && !s.readOnlyScores;
+    /* Signing in sends the parked run, so signing out again on the same
+       game-over screen must not offer it a second time. */
+    if (s.signedIn) game.online.runWaiting = false;
   }
 
   function setStatus(s) {
@@ -296,7 +323,7 @@
 
       var score = doc.createElement('span');
       score.className = 'ol-score';
-      score.textContent = String(r.score);
+      score.textContent = SK.num(r.score);
 
       li.appendChild(rank);
       li.appendChild(name);
@@ -432,12 +459,102 @@
     try { if (first) first.focus(); } catch (e) { /* ignore */ }
   }
 
+  /* What the board has to show: 'loading', 'ok', 'empty' or 'error'. One of
+     them always has one big button, and it is the one that helps: try again,
+     go and play, or sign in. */
+  var load = 'loading';
+  function setLoad(kind) {
+    load = kind;
+    var signedIn = Online.state().signedIn, art = kind === 'empty' || kind === 'error';
+    el['ol-board'].setAttribute('data-load', kind);
+    if (el['ol-retry']) el['ol-retry'].hidden = kind !== 'error';
+    if (el['ol-done']) {
+      el['ol-done'].hidden = !signedIn && kind !== 'empty';
+      el['ol-done'].classList.toggle('ol-btn-primary', kind !== 'error');
+    }
+    el['ol-signin'].classList.toggle('ol-btn-primary', !art);
+    if (el['ol-art']) {
+      el['ol-art'].hidden = !art;
+      if (art) drawArt(kind === 'error');
+    }
+  }
+
+  /* The game's own planet and ship: in orbit over an empty board, drifting off
+     without a tether when there is no connection. */
+  function drawArt(lost) {
+    var c = el['ol-art'], ctx, w = c.clientWidth, h = c.clientHeight;
+    try { ctx = c.getContext('2d'); } catch (e) { return; }
+    if (!ctx || !w || !h || !game || !game.titleHero || !SK.Rocket || !SK.Celestial) return;
+    var dpr = Math.min(global.devicePixelRatio || 1, 2);
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var x = w / 2 - (lost ? 40 : 0), y = h / 2, r = h * (lost ? 0.36 : 0.32), a = lost ? -0.5 : 0.5;
+    var px = x + Math.cos(a) * r * (lost ? 1.9 : 1), py = y + Math.sin(a) * r * (lost ? 1.3 : 1);
+    ctx.strokeStyle = 'rgba(53,230,255,0.28)';
+    ctx.lineWidth = 1;
+    if (lost) ctx.setLineDash([4, 6]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (!lost) {
+      ctx.strokeStyle = 'rgba(53,230,255,0.6)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(px, py); ctx.stroke();
+    }
+    var hero = {};
+    for (var k in game.titleHero) hero[k] = game.titleHero[k];
+    hero.x = x; hero.y = y;
+    SK.Celestial.drawBody(ctx, hero, h * 0.14, true, 0.5, 0);
+    SK.Rocket.draw(ctx, px, py, lost ? -0.4 : a + Math.PI / 2, h * 0.075, 0, { burn: 0.4, thrust: 0.5, live: true });
+  }
+
+  function ghostRows() {
+    var list = el['ol-list'];
+    if (list.querySelector('.ol-row')) return;       // a reload keeps the old rows
+    while (list.firstChild) list.removeChild(list.firstChild);
+    for (var i = 0; i < 10; i++) {
+      var li = doc.createElement('li');
+      li.className = 'ol-ghost';
+      li.setAttribute('aria-hidden', 'true');
+      for (var j = 0; j < 3; j++) li.appendChild(doc.createElement('i'));
+      list.appendChild(li);
+    }
+    fitList();
+  }
+
+  /* The bottom fade says "there is more", so it goes when there is not. */
+  function fadeList() {
+    var l = el['ol-list'];
+    l.classList.toggle('is-more', l.scrollHeight - l.clientHeight - l.scrollTop > 4);
+  }
+
+  /* A list that ends exactly on a row looks finished, so a list that scrolls
+     ends part of the way down one. */
+  function fitList() {
+    var l = el['ol-list'], top = l.scrollTop, rows = l.children, room, y = 0, end = 0, i, h;
+    l.style.maxHeight = '';
+    room = l.clientHeight;
+    if (room && l.scrollHeight - room > 4) {
+      for (i = 0; i < rows.length; i++) {            // an admin's rows differ in height
+        h = rows[i].offsetHeight;
+        if (y + h * 0.65 > room) break;
+        end = Math.round(y + h * 0.65);              // enough of the next name to read as one
+        y += h;
+      }
+      l.style.maxHeight = end + 'px';
+    }
+    l.scrollTop = top;
+    fadeList();
+  }
+
   function loadBoard() {
     /* Taken and cleared up front, so a later reload() cannot resurrect a
        confirmation for something that happened minutes ago. */
     var notice = boardNotice;
     boardNotice = '';
-    text(el['ol-board-msg'], notice || 'Loading...');
+    text(el['ol-board-msg'], notice || 'Loading scores...');
+    ghostRows();
+    setLoad(el['ol-list'].querySelector('.ol-row') ? 'ok' : 'loading');
     /* isAdmin() never rejects, and answers false with no request at all when
        signed out - so for every non-admin this is the same topScores() read
        as always. If the admin board itself fails, fall back to the public one
@@ -452,14 +569,18 @@
     }).then(function (rows) {
       loadedOnce = true;
       renderRows(rows, admin);
+      setLoad(rows.length ? 'ok' : 'empty');
       text(el['ol-board-msg'], notice || (rows.length ? '' : 'No scores yet. Be the first.'));
+      fitList();
       return Online.myRank();
     }).then(function (mine) {
       el['ol-myrank'].textContent = mine
-        ? ('Your best: #' + mine.rank + ' with ' + mine.score)
+        ? ('Your best: #' + mine.rank + ' with ' + SK.num(mine.score))
         : '';
+      fitList();
     }).catch(function (err) {
       renderRows([]);
+      setLoad('error');
       /* The load failure wins this line: it is the actionable one, and the
          notice it displaces is not the only evidence - a password change
          leaves the player signed in, which #ol-account states by name. */
@@ -491,9 +612,10 @@
     var s = Online.state();
     el['ol-account'].textContent = s.signedIn
       ? ('Signed in as ' + (s.username || 'pilot'))
-      : 'Playing as a guest - sign in to appear on the board.';
+      : 'Playing as a guest. Sign in to be ranked.';
     el['ol-signin'].hidden = s.signedIn;
     el['ol-signout'].hidden = !s.signedIn;
+    if (el['ol-done']) el['ol-done'].hidden = !s.signedIn && load !== 'empty';
     /* Absent rather than disabled, the same rule the Google button follows:
        an affordance that cannot work should not be drawn. */
     var links = el['ol-account-links'];
@@ -590,11 +712,21 @@
     el['ol-password'].setAttribute('autocomplete', spec.passwordAutocomplete);
 
     text(el['ol-auth-msg'], '');
+    markFields();
     focusFirst();
+  }
+
+  /* The panel itself, not the X: a ring on a button nobody chose reads as an
+     instruction to press it. Tab goes on to the first control. */
+  function focusPanel() {
+    try { el.panel.focus(); } catch (e) { /* ignore */ }
   }
 
   function focusFirst() {
     var spec = MODES[mode] || MODES.signin;
+    /* On a phone a focused field opens the keyboard over the form before the
+       player has read it, and hides "Continue with Google". */
+    if (game && game.inputHint === 'touch') { focusPanel(); return; }
     /* A view with no fields at all (ACCOUNT PASSWORD on a Google account) has
        nothing to type into, and focusing a disabled input silently does
        nothing - which would leave the keyboard on the page behind the dialog.
@@ -611,11 +743,12 @@
     if (!wired || open) return;
     open = true;
     downOnBackdrop = false;
+    pressed = false;
     lastFocus = doc.activeElement;
     el.ol.hidden = false;
     el.ol.setAttribute('aria-hidden', 'false');
     if (view === 'auth') showAuth('signin'); else showBoard();
-    if (view !== 'auth') { try { el['ol-close'].focus(); } catch (e) {} }
+    if (view !== 'auth') focusPanel();
   }
 
   /* EVERY way out of SET A NEW PASSWORD that is not "I set one".
@@ -626,7 +759,7 @@
    * password they still do not know, which is precisely the state Klaudia was
    * in when she gave up and made a second account. The Cancel link used to be
    * the only door that cleaned up; the X, the Escape key, a click on the
-   * backdrop and "Back to leaderboard" were three more doors out of the same
+   * backdrop and "Back" were three more doors out of the same
    * room, all of them leaving the trap armed - and worse than the original,
    * because `recovering` lives in memory only, so one reload turns the
    * half-finished recovery into an ordinary-looking signed-in session with no
@@ -664,15 +797,16 @@
   function trapTab(e) {
     if (e.key !== 'Tab') return;
     var focusable = el.ol.querySelectorAll(
-      'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
     var live = [];
     for (var i = 0; i < focusable.length; i++) {
       if (focusable[i].offsetParent !== null) live.push(focusable[i]);
     }
     if (!live.length) return;
     var first = live[0], last = live[live.length - 1];
-    if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+    var at = doc.activeElement, onPanel = at === el.panel;
+    if (e.shiftKey && (at === first || onPanel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || onPanel)) { e.preventDefault(); first.focus(); }
   }
 
   /* --------------------------------------------------------------- actions */
@@ -924,15 +1058,15 @@
   /* DELETING THE ACCOUNT (Google Play's in-app deletion requirement; the
    * server half is supabase/schema.sql section 12).
    *
-   * Two taps, never one: "Delete account" only opens a strip under the
-   * account line that says what goes and what stays, and nothing is sent
-   * until "Yes, delete my account" is pressed. That button renders where the
-   * link was just tapped, so - like the admin delete above - it wakes up
+   * Two taps, never one: "Delete account" only opens a question, in place of
+   * the board, that says what goes and what stays, and nothing is sent
+   * until "Yes, delete my account" is pressed. That button can render where
+   * the link was just tapped, so - like the admin delete above - it wakes up
    * after a beat and focus starts on the safe choice: a double tap or a held
    * Enter cannot answer the question.
    *
    * Same door rule as the other account actions: canEditAccount() is checked
-   * when the strip opens AND again when "Yes" is pressed, because a run can
+   * when the question opens AND again when "Yes" is pressed, because a run can
    * start in between and SK.UI.open() is a public handle. */
   var deleteTimer = null;
   /* True only while the delete request is in flight. It is the one state
@@ -950,13 +1084,19 @@
     if (el['ol-signout']) el['ol-signout'].disabled = on;
   }
 
-  /* Returns whether a strip was actually open, so Escape knows whether it
+  function setAsking(on) {
+    el['ol-delete-confirm'].hidden = !on;
+    el['ol-board'].classList.toggle('is-asking', on);
+    el['ol-title'].textContent = on ? 'DELETE ACCOUNT' : 'GLOBAL LEADERBOARD';
+  }
+
+  /* Returns whether the question was actually open, so Escape knows whether it
      consumed the key. */
   function closeDeleteConfirm() {
     if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null; }
     var box = el['ol-delete-confirm'];
     if (!box || box.hidden) return false;
-    box.hidden = true;
+    setAsking(false);
     if (el['ol-account-links']) el['ol-account-links'].hidden = !canEditAccount();
     return true;
   }
@@ -969,8 +1109,7 @@
     var keep = el['ol-delete-keep'];
     if (!box || !yes || !keep) return;
     text(el['ol-board-msg'], '');
-    if (el['ol-account-links']) el['ol-account-links'].hidden = true;
-    box.hidden = false;
+    setAsking(true);
     keep.disabled = false;
     yes.disabled = true;
     if (deleteTimer) clearTimeout(deleteTimer);
@@ -1019,14 +1158,18 @@
 
   /* ------------------------------------------------------- run submission */
 
+  var runsEnded = 0;
+
   function handleRunEnded(run) {
     var s = Online.state();
+    var thisRun = ++runsEnded;
+    if (game) game.online.runWaiting = false;
     /* Staging. Online.submitRun refuses the run on its own - this branch adds
        nothing to the SAFETY of that, it exists so the message is true. The
-       signed-out path below says "sign in to put this run on the board", and
-       on a read-only build signing in would not put it on the board, so
-       printing that line here would be teaching the tester something false
-       about the build they are testing. */
+       signed-out path below offers to sign in to get on the board, and on a
+       read-only build signing in would not do that, so making the offer here
+       would be teaching the tester something false about the build they are
+       testing. */
     if (s.readOnlyScores) {
       setStatus('staging - score not sent to the leaderboard');
       return;
@@ -1034,9 +1177,12 @@
     if (!s.signedIn) {
       /* Park it. When they sign in, flushPending sends the best one, so
          choosing to make an account later never costs them the run that made
-         them want one. */
-      Online.submitRun(run);
-      setStatus('sign in to put this run on the board');
+         them want one. The game draws the sign-in button only once the run is
+         really parked, and a late answer never speaks for a newer run. */
+      setStatus('');
+      Online.submitRun(run).then(function (res) {
+        if (game && thisRun === runsEnded) game.online.runWaiting = !!(res && res.queued);
+      });
       return;
     }
 
@@ -1050,7 +1196,7 @@
       /* Saved, but held for bot review (supabase/schema.sql, section 3b).
          Say so: a RANK line that silently excludes the run would be a lie. */
       if (res.flagged) {
-        setStatus('saved - held for review, not on the board yet');
+        setStatus('Saved. Held for review, not on the board yet.');
         return null;
       }
       return Online.myRank().then(function (mine) {
@@ -1071,6 +1217,7 @@
 
   function onUi(event, payload) {
     if (event === 'openBoard') { openOverlay('board'); return; }
+    if (event === 'openSignIn') { openOverlay('auth'); return; }
     if (event === 'runEnded') { handleRunEnded(payload); return; }
   }
 
@@ -1091,7 +1238,7 @@
     wired = true;
 
     el['ol-close'].addEventListener('click', closeOverlay);
-    /* "Back to leaderboard" is shown on the recovery view too, so it is one of
+    /* "Back" is shown on the recovery view too, so it is one of
        the doors out of it - and going back to the board is exactly the move
        that hides the unfinished step from the player. */
     el['ol-back'].addEventListener('click', function () {
@@ -1099,6 +1246,11 @@
     });
     el['ol-signin'].addEventListener('click', function () { showAuth('signin'); });
     el['ol-signout'].addEventListener('click', onSignOut);
+    el['ol-list'].addEventListener('scroll', fadeList);
+    global.addEventListener('resize', function () { if (open) fitList(); });
+    el['ol-form'].addEventListener('input', function (e) { e.target.removeAttribute('aria-invalid'); });
+    if (el['ol-done']) el['ol-done'].addEventListener('click', closeOverlay);
+    if (el['ol-retry']) el['ol-retry'].addEventListener('click', function () { loadBoard(); });
     if (el['ol-edit-name']) el['ol-edit-name'].addEventListener('click', onEditName);
     if (el['ol-edit-password']) el['ol-edit-password'].addEventListener('click', onEditPassword);
     if (el['ol-delete-account'] && el['ol-delete-yes'] && el['ol-delete-keep']) {
@@ -1171,6 +1323,18 @@
     /* Without Pointer Events (WebView < Chromium 55, old Safari) nothing
        would ever arm the guard, so fall back to the plain click there. */
     var hasPointerEvents = (typeof PointerEvent === 'function');
+    /* That same late click can also land on a CONTROL: the form's buttons sit
+       where the canvas buttons are. So no click counts until a press has
+       started inside the panel. Keyboard and scripted clicks have detail 0
+       and always pass. */
+    if (hasPointerEvents) {
+      el.ol.addEventListener('pointerdown', function () { pressed = true; }, true);
+      el.ol.addEventListener('click', function (e) {
+        if (pressed || e.detail === 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+      }, true);
+    }
     el.ol.addEventListener('pointerdown', function (e) { downOnBackdrop = (e.target === el.ol); });
     el.ol.addEventListener('pointercancel', function () { downOnBackdrop = false; });
     el.ol.addEventListener('click', function (e) {
@@ -1230,8 +1394,9 @@
 
     /* Consumes an OAuth return if the page was just redirected back here,
        restores a saved session, and uploads anything left queued. */
+    function initSettled() { settled = true; syncGame(); }
     Online.init().then(function () {
-      syncGame();
+      initSettled();
       /* `!Online.isRecovering()` is not defensive tidiness - without it the
          recovery flow is silently undone. The 'recovery' listener above fires
          from INSIDE init(), opens the panel and shows the new-password form;
@@ -1242,7 +1407,7 @@
          out of two correct-looking pieces. Caught by section D2 of
          test/leaderboard_ui.mjs, which is why that test asserts on the title. */
       if (open && !Online.isRecovering()) showBoard();
-    });
+    }, initSettled);
   }
 
   /* Exposed for js/main.js (the keyboard must belong to whoever is on top)

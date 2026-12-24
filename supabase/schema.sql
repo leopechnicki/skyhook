@@ -576,8 +576,9 @@ create policy profiles_update_own
   with check (id = auth.uid());
 
 -- scores: own-row read, own-row insert, and that is the entire surface. The
--- public board is section 7, not this table. The absence of UPDATE/DELETE policies is the feature - under RLS,
--- no policy means no permission, including for the row's own author.
+-- public board is section 7, not this table. The absence of UPDATE/DELETE
+-- policies is the feature - under RLS, no policy means no permission,
+-- including for the row's own author.
 drop policy if exists scores_public_read on public.scores;
 drop policy if exists scores_read_own on public.scores;
 create policy scores_read_own

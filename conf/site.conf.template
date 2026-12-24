@@ -130,7 +130,7 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
   }
 
-  location ~* \.(?:png|jpg|jpeg|gif|webp|ico|svg)$ {
+  location ~* \.(?:png|jpg|jpeg|gif|webp|ico|svg|woff)$ {
     add_header Cache-Control "public, max-age=86400" always;
     add_header X-Content-Type-Options "nosniff" always;
   }

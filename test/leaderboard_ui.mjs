@@ -569,7 +569,7 @@ async function main() {
       api.map(c => c.url).join(' | '));
 
     /* ---- open the board from the title screen ---- */
-    await tapLogical(page, 240, 816);
+    await tapLogical(page, 353, 761);
     await wait(500);
 
     check('tapping LEADERBOARD opens the panel instead of starting a run',
@@ -584,7 +584,7 @@ async function main() {
     check('a row shows rank, name and score',
       (await rows.nth(0).locator('.ol-rank').textContent()) === '#1' &&
       (await rows.nth(0).locator('.ol-name').textContent()) === 'klaudia' &&
-      (await rows.nth(0).locator('.ol-score').textContent()) === '9100');
+      (await rows.nth(0).locator('.ol-score').textContent()) === '9,100');
     check('a signed-out player is told what signing in is for',
       /guest/i.test(await page.locator('#ol-account').textContent()));
     check('the board itself is readable while signed out (it is public data)',
@@ -1118,7 +1118,7 @@ async function main() {
     await page.waitForFunction(
       'window.__SKYHOOK.game.state === "over" && window.__SKYHOOK.game.overT > 0.3',
       null, { timeout: 8000 });
-    await tapLogical(page, 240, 743);
+    await tapLogical(page, 353, 761);
     await wait(400);
     check('LEADERBOARD on the game-over screen opens the panel, not a retry',
       (await page.locator('#ol').isVisible()) === true &&
@@ -1150,7 +1150,7 @@ async function main() {
     await page.waitForFunction(
       'window.__SKYHOOK.game.state === "over" && window.__SKYHOOK.game.overT > 0.3',
       null, { timeout: 8000 });
-    await tapLogical(page, 240, 743);
+    await tapLogical(page, 353, 761);
     await page.waitForSelector('#ol-signout', { state: 'visible', timeout: 8000 });
     await page.locator('#ol-signout').click();
     await page.waitForFunction('window.__SKYHOOK.game.online.signedIn === false', null, { timeout: 8000 });
@@ -1867,7 +1867,7 @@ async function main() {
       await cctx.close();
 
       /* Cancel was never the only way out of that form. The X, the Escape
-         key, a click on the backdrop and "Back to leaderboard" are four more
+         key, a click on the backdrop and "Back" are four more
          doors out of the same room, and until abandonRecovery() existed every
          one of them closed the view while leaving the session behind - a
          player signed in to an account whose password they still do not know.
@@ -1881,7 +1881,7 @@ async function main() {
         { name: 'the X button', act: (p) => p.locator('#ol-close').click() },
         { name: 'the Escape key', act: (p) => p.keyboard.press('Escape') },
         { name: 'a click on the backdrop', act: (p) => p.locator('#ol').click({ position: { x: 5, y: 5 } }) },
-        { name: '"Back to leaderboard"', act: (p) => p.locator('#ol-back').click() },
+        { name: '"Back"', act: (p) => p.locator('#ol-back').click() },
       ]) {
         const xctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         const xpage = await xctx.newPage();
@@ -1934,7 +1934,7 @@ async function main() {
         (await dpage.evaluate('window.__SKYHOOK.snapshot()')).online.ready === true);
 
       /* Open the board. It cannot load - the question is what the player sees. */
-      await tapLogical(dpage, 240, 816);
+      await tapLogical(dpage, 353, 761);
       await dpage.waitForFunction(
         'document.getElementById("ol-board-msg").textContent.indexOf("Loading") < 0',
         null, { timeout: 15000 });
