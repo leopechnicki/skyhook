@@ -70,6 +70,12 @@ jobs:
       - name: Input latency gate
         run: node test/latency.mjs
 
+      # The game-over screen teaches one correction per death. It has to be
+      # about the body the ship actually left, read off the drawn text over
+      # hundreds of seeded runs. Pure Node, a few seconds.
+      - name: Death tip matches the launch
+        run: node test/death_tip.mjs
+
       # The account layer's wire protocol, in a vm sandbox with a scripted
       # fetch - no browser, no network, under a second. The first assertions
       # it makes are the ones that matter most: with no js/config.js the game

@@ -107,13 +107,16 @@
   var STEP         = 1 / 120;  // TRUE fixed step. Never subdivided.
   var MAX_TICKS    = 12;       // ...per rendered frame, then drop the backlog
   var STALL_MAX    = 0.25;     // a longer gap is a stall, not slow rendering
-  /* Only job: swallow a SYNTHESISED duplicate event (the mousedown the browser
-     fires after a touchstart, a doubled pointerdown). Those arrive within a
-     couple of milliseconds. 120 ms was wide enough to delete deliberate human
-     taps instead - silently, with zero feedback, which reads as "the game
-     ignored me" rather than as lag. 40 ms kills every ghost and is shorter
-     than any human double tap. Measured on the SIM clock, not the wall clock:
-     a wall-clock debounce would swallow almost every input in the headless
+  /* A GAMEPLAY rate guard: two actions this close together on the sim clock
+     count as one. It is NOT what stops the browser's synthesised events (the
+     mousedown after a touchstart, a second finger): those are measured on the
+     wall clock and are stopped in js/main.js, by its pointerdown-only binding,
+     preventDefault, the isPrimary check and TOUCH_GHOST_MS. Do not delete any
+     of those because this exists (issue #22).
+     120 ms was wide enough to delete deliberate human taps - silently, with
+     zero feedback, which reads as "the game ignored me" rather than as lag;
+     40 ms is shorter than any human double tap. On the SIM clock because a
+     wall-clock debounce would swallow almost every input in the headless
      balance harness, which plays 240 simulated seconds in a fraction of a
      second. */
   var ACT_DEBOUNCE = 0.04;     // seconds; measured on the SIM clock, not wall
@@ -197,11 +200,15 @@
   };
 
   /* A postmortem that only names the consequence teaches nothing. Every
-     death ships the one correction that would have prevented it. */
+     death ships the one correction that would have prevented it. A side exit
+     has two, because the mistake differs with the body the ship left: a star
+     throws you out by its pull, a planet only if you let go while pointing
+     across the column. See _deathTip(). */
   var FIX = {
     fell:  'Release on the way UP - a downward launch has nothing to catch',
     meteor: 'Meteoroids drift OFF the direct line - a clean release clears them',
-    edge:  'Stars sling you far - let go of one earlier than you would a planet',
+    edgeStar:   'Stars sling you far - let go of one earlier than you would a planet',
+    edgePlanet: 'You flew off sideways - let go when the nose points at the next hook',
     decay: 'Amber anchors release you when their timer expires'
   };
 
@@ -287,6 +294,7 @@
     this.newBest = false;
     this.cause = 'fell';
     this.lastForced = false;   // was the previous release forced by a decay node?
+    this.lastLeft = null;      // kind of the body that release left: 'planet' | 'star'
     this.shardPulse = 0;
     this.queuedAction = false; // input is consumed on the next sim tick
     this.lastActionT = -99;
@@ -515,6 +523,7 @@
     this.tutResetT = 0;
     this.tutMisses = 0;
     this.lastForced = false;
+    this.lastLeft = null;
     this.shardPulse = 0;
     for (var li = 0; li < this.labels.length; li++) this.labels[li].t = 0;
 
@@ -977,6 +986,7 @@
     p.aim = SK.Rocket.heading(p);
     this.pendNode = null;
     this.lastForced = !!forced;
+    this.lastLeft = n.kind;
     this.tutHold = false;
     n.spent = true;
     n.hooked = false;
@@ -2033,6 +2043,17 @@
     txt(ctx, 'one touch and you are out', cols[2], y + 57, 10, 'rgba(140,175,205,0.6)', 'center', 500);
   };
 
+  /* The one actionable correction for the run that just ended, not a
+     restatement of the consequence. If it ended adrift right after an amber
+     node dumped us, name that; if it ended off the side, name what the ship
+     let go of - never a star the player did not touch. */
+  Game.prototype._deathTip = function () {
+    var key = this.cause;
+    if (key === 'fell' && this.lastForced) key = 'decay';
+    if (key === 'edge') key = this.lastLeft === 'star' ? 'edgeStar' : 'edgePlanet';
+    return FIX[key] || '';
+  };
+
   Game.prototype._drawOver = function (ctx) {
     var t = clamp(this.overT / 0.35, 0, 1);
     ctx.fillStyle = 'rgba(4,5,14,' + (0.74 * t).toFixed(3) + ')';
@@ -2042,10 +2063,7 @@
     txt(ctx, 'SIGNAL LOST', W / 2, 268 - slide, 44, 'rgba(255,255,255,' + t.toFixed(2) + ')', 'center', 800, 'rgba(255,46,99,0.8)', 26);
     txt(ctx, CAUSE[this.cause] || '', W / 2, 300 - slide, 14, 'rgba(255,140,165,' + (0.8 * t).toFixed(2) + ')', 'center', 600);
 
-    /* One actionable correction, not a restatement of the consequence. If the
-       run ended adrift right after an amber node dumped us, name that. */
-    var fixKey = (this.cause === 'fell' && this.lastForced) ? 'decay' : this.cause;
-    txt(ctx, FIX[fixKey] || '', W / 2, 328 - slide, 14,
+    txt(ctx, this._deathTip(), W / 2, 328 - slide, 14,
       'rgba(150,210,240,' + (0.85 * t).toFixed(2) + ')', 'center', 500);
 
     txt(ctx, 'SCORE', W / 2, 396, 13, 'rgba(150,190,220,' + (0.6 * t).toFixed(2) + ')', 'center', 700);
@@ -2214,6 +2232,7 @@
       angRate: p.node ? this.angRate(p) : 0,
       fallGap: (this.camY + H) - p.y,
       cause: this.cause,
+      tip: this.state === 'over' ? this._deathTip() : '',
       persistent: SK.Store.persistent,
       online: {
         ready: this.online.ready,

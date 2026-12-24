@@ -68,7 +68,9 @@
   }
 
   /* In the touch fallback the browser synthesises a mousedown after every
-     touchstart, so one thumb tap arrived as two releases. */
+     touchstart, so one thumb tap arrived as two releases. This window is
+     load-bearing: game.js's ACT_DEBOUNCE runs on the sim clock and does not
+     cover it (issue #22). */
   var lastTouchAt = 0;
   var TOUCH_GHOST_MS = 750;
 
