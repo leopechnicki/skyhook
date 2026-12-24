@@ -1325,12 +1325,13 @@
     var hasPointerEvents = (typeof PointerEvent === 'function');
     /* That same late click can also land on a CONTROL: the form's buttons sit
        where the canvas buttons are. So no click counts until a press has
-       started inside the panel. Keyboard and scripted clicks have detail 0
-       and always pass. */
+       started inside the panel. Keyboard and scripted clicks always pass:
+       detail 0 and no pointer type. The late click of a finger can have
+       detail 0 too, but it says 'touch'. */
     if (hasPointerEvents) {
       el.ol.addEventListener('pointerdown', function () { pressed = true; }, true);
       el.ol.addEventListener('click', function (e) {
-        if (pressed || e.detail === 0) return;
+        if (pressed || (e.detail === 0 && !e.pointerType)) return;
         e.stopPropagation();
         e.preventDefault();
       }, true);

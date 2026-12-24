@@ -473,8 +473,13 @@ try {
     const context = await browser.newContext(SIZES['360x640']);
     const page = await openGame(context, s.url);
     await settled(page);
-    const ghost = id => act(page, i => document.getElementById(i).dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })), id);
+    /* Both shapes of that click: a count of 1, and what Chromium 124 really
+       sends when the target changed under the finger - a count of 0. */
+    const ghost = id => act(page, i => {
+      const n = document.getElementById(i), o = { bubbles: true, cancelable: true };
+      n.dispatchEvent(new MouseEvent('click', { ...o, detail: 1 }));
+      n.dispatchEvent(new PointerEvent('click', { ...o, detail: 0, pointerType: 'touch', pointerId: 2 }));
+    }, id);
     /* Only the press: the browser's own click is what is being imitated. */
     const press = (x, y) => act(page, ([lx, ly]) => window.__SKYHOOK.game.pointerDown(lx, ly), [x, y]);
 
