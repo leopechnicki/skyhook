@@ -192,6 +192,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
 | `test/moderation_db.mjs` | 290 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
+| `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
 | `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
 | `test/ship_ui.mjs` | 193 | The customiser panel in a real browser |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |

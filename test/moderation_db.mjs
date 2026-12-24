@@ -85,7 +85,8 @@ async function attempt(sql, params = []) {
   }
 }
 
-const TEL = JSON.stringify({ v: 1, hz: 120, n: 30, syn: 0, rel: 12, miss: 0, forced: 0, off: [3, -4, 5] });
+const TEL = JSON.stringify({ v: 1, hz: 120, n: 30, syn: 0, rel: 12, miss: 0, forced: 0,
+  off: [3, -4, 5, 2, -7, 4, -3, 6, -2, 8, -5] });
 let n = 0;
 async function newUser(name) {
   const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -98,7 +99,7 @@ async function newUser(name) {
 async function submit(uid, score) {
   await as(uid);
   return attempt(`insert into public.scores (user_id, score, hooks, altitude, duration_ms, telemetry)
-                  values ($1, $2, 10, 100, 20000, $3::jsonb) returning flagged`, [uid, score, TEL]);
+                  values ($1, $2, 12, 100, 20000, $3::jsonb) returning flagged`, [uid, score, TEL]);
 }
 async function board() {
   await as(null);

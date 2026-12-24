@@ -105,6 +105,9 @@ jobs:
       - name: Moderation (admin ban / unban / delete on Postgres)
         run: node test/moderation_db.mjs
 
+      - name: Access gate (public board, owner-only tables, on a real Postgres)
+        run: node test/access_db.mjs
+
       # A player deleting their OWN account (schema.sql section 12, Google
       # Play's in-app deletion rule), on the same PGlite stand-in: own account
       # only, no argument to tamper with, everything cascades, idempotent,

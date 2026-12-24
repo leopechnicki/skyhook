@@ -735,7 +735,7 @@
     if (!isFinite(hooks) || hooks < 0 || hooks > 200000) return 'hooks out of range';
     if (!isFinite(alt) || alt < 0 || alt > 50000000) return 'altitude out of range';
     if (!isFinite(ms) || ms < 500 || ms > 86400000) return 'duration out of range';
-    if (score > 500 + hooks * 450) return 'score not reachable with that many hooks';
+    if (score > 500 + hooks * 330) return 'score not reachable with that many hooks';
     if (hooks > 12 + (ms / 1000) * 9) return 'too many hooks for that duration';
     return null;
   }
@@ -783,7 +783,7 @@
      bot and a modelled human without a database. Keep the two in step -
      test/online.mjs greps the SQL for these numbers. Returns the reasons a
      run would be held for review; [] means it goes straight on the board. */
-  var REVIEW = { minGraded: 25, window: 6, core: 1, ratio: 0.9 };
+  var REVIEW = { minGraded: 25, window: 6, core: 1, ratio: 0.9, listed: 0.75, slack: 6 };
   function reviewRun(run) {
     var t = run && run.telemetry;
     if (!t || typeof t !== 'object') return ['no_telemetry'];
@@ -797,6 +797,9 @@
     }
     if (t.syn > 0) reasons.push('synthetic_input');
     if (Math.floor(run.hooks) > t.rel + t.forced + 1 || t.rel > t.n) reasons.push('telemetry_mismatch');
+    if (t.off.length < REVIEW.listed * Math.min(TELE_MAX, Math.floor(run.hooks) - 1) - REVIEW.slack) {
+      reasons.push('telemetry_incomplete');
+    }
     if (graded >= REVIEW.minGraded && core >= REVIEW.ratio * graded) reasons.push('superhuman_timing');
     return reasons;
   }
