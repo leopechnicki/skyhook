@@ -111,7 +111,8 @@ body {
 @media (max-aspect-ratio: 480/881) {
   #app { background: linear-gradient(180deg, #04050e 0%, #060816 10%, #060816 40%, #04050e 88%); }
   #game { border-radius: 0; box-shadow: none; }
-  /* The last few lines of the game melt into that sky. */
+  /* The last few lines of the game melt into that sky; no more than that, or
+     the fade would dim the buttons that stand near the edge. */
   #stage::before,
   #stage::after {
     content: "";
@@ -119,7 +120,7 @@ body {
     left: 0;
     right: 0;
     z-index: 1;
-    height: 28px;
+    height: 10px;
     pointer-events: none;
   }
   #stage::before { top: calc((100% - 100vw * 880 / 480) / 2); background: linear-gradient(#060816, rgba(6, 8, 22, 0)); }
@@ -355,7 +356,7 @@ body {
 /* ---- the board ---- */
 .ol-view > .ol-list {
   flex: 1 1 auto;
-  min-height: 132px;
+  min-height: 110px;
   list-style: none;
   margin: 0;
   /* The last rows fade out, which says "this scrolls" without a scrollbar.
@@ -526,9 +527,9 @@ body {
 .ol-ghost {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 12px;
   border-bottom: 1px solid rgba(53, 230, 255, 0.10);
 }
 .ol-ghost i {
@@ -537,12 +538,13 @@ body {
   background: rgba(111, 233, 255, 0.24);
   animation: ol-wait 1.2s ease-in-out infinite alternate;
 }
-.ol-ghost i:nth-child(1) { flex: 0 0 24px; }
+.ol-ghost i:nth-child(1) { flex: 0 0 24px; margin-right: 16px; }
 .ol-ghost i:nth-child(2) { flex: 0 1 110px; }
 .ol-ghost i:nth-child(3) { flex: 0 0 56px; margin-left: auto; }
 .ol-ghost:nth-child(even) i:nth-child(2) { flex-basis: 80px; }
 @keyframes ol-wait { from { opacity: 0.45; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ol-ghost i { animation: none; } }
+#ol-board[data-load="loading"] .ol-msg { padding-bottom: 12px; }
 #ol-board .ol-msg:empty,
 .ol-myrank:empty { display: none; }
 

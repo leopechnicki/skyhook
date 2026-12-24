@@ -161,7 +161,7 @@
     }
     ctx.globalAlpha = 1;
     ctx.save();
-    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.font = '700 12px Barlow, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd75e';
     ctx.fillText('#1 GOLD', w * 0.78, h - 8);

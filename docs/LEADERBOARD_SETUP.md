@@ -203,7 +203,7 @@ synthetic, releases, and how far each release landed from the frame-perfect
 one). A database trigger reads it and either puts the run on the board or holds
 it for review. **A held run is never deleted and never refused** - it is saved,
 it just does not appear on the public board until you clear it. The player is
-told "saved - held for review, not on the board yet".
+told "Saved. Held for review, not on the board yet.".
 
 A run is held when:
 

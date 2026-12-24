@@ -116,6 +116,19 @@ function readPanel(id) {
   return out;
 }
 
+/* A list with more below it ends in the middle of a row, never on a full one. */
+async function judgeList(name, page) {
+  const l = await page.evaluate(() => {
+    const list = document.getElementById('ol-list'), end = list.getBoundingClientRect().bottom;
+    return {
+      more: list.scrollHeight - list.clientHeight > 4,
+      cut: [...list.children].map(r => r.getBoundingClientRect()).filter(r => r.top < end && r.bottom > end)
+        .map(r => (end - r.top) / r.height)[0] || 0
+    };
+  });
+  check(`${name}: the list shows that it goes on`, l.more && l.cut > 0.5 && l.cut < 0.8, `row cut at ${l.cut.toFixed(2)}`);
+}
+
 async function judgePanel(name, page, id) {
   const p = await page.evaluate(readPanel, id);
   const small = p.controls.filter(c => c.w < MIN_TAP || c.h < MIN_TAP);
@@ -205,7 +218,7 @@ try {
     }
     await signIn(page);
     for (const status of ['RANK #12 WORLDWIDE', 'saving score...', 'earlier run uploaded',
-      'saved - held for review, not on the board yet']) {
+      'Saved. Held for review, not on the board yet.']) {
       await act(page, t => { const o = window.__SKYHOOK.game; o.online.status = t; o.score = 9999999; }, status);
       judge(`game over, "${status}"`, await page.evaluate(readScreen), { band: true });
     }
@@ -216,7 +229,9 @@ try {
     console.log(`\n${size}: the panels`);
     await act(page, () => window.SK.UI.open('board'));
     await page.waitForSelector('#ol-list .ol-row');
+    await page.waitForSelector('#ol-myrank:not(:empty)');
     await judgePanel('leaderboard, signed in', page, 'ol');
+    await judgeList('leaderboard, signed in', page);
     await page.click('#ol-done');
     check('BACK TO GAME closes the leaderboard', !(await page.locator('#ol').isVisible()));
     await act(page, () => window.SK.UI.open('board'));
@@ -233,6 +248,7 @@ try {
     await page.click('#ol-signout');
     await page.waitForFunction('window.__SKYHOOK.game.online.signedIn === false');
     await judgePanel('leaderboard, signed out', page, 'ol');
+    await judgeList('leaderboard, signed out', page);
     const row = await page.evaluate(() => {
       const r = document.querySelector('#ol-list .ol-row').getBoundingClientRect(); return r.height;
     });
@@ -289,6 +305,7 @@ try {
     await act(champion, () => window.SK.UI.open('board'));
     await champion.waitForSelector('#ol-list .ol-mod');
     await judgePanel('leaderboard, admin', champion, 'ol');
+    await judgeList('leaderboard, admin', champion);
     await crowned.close();
 
     const off = await stub({ online: false });

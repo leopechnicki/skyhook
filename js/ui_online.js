@@ -512,19 +512,39 @@
     var list = el['ol-list'];
     if (list.querySelector('.ol-row')) return;       // a reload keeps the old rows
     while (list.firstChild) list.removeChild(list.firstChild);
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 10; i++) {
       var li = doc.createElement('li');
       li.className = 'ol-ghost';
       li.setAttribute('aria-hidden', 'true');
       for (var j = 0; j < 3; j++) li.appendChild(doc.createElement('i'));
       list.appendChild(li);
     }
+    fitList();
   }
 
   /* The bottom fade says "there is more", so it goes when there is not. */
   function fadeList() {
     var l = el['ol-list'];
     l.classList.toggle('is-more', l.scrollHeight - l.clientHeight - l.scrollTop > 4);
+  }
+
+  /* A list that ends exactly on a row looks finished, so a list that scrolls
+     ends part of the way down one. */
+  function fitList() {
+    var l = el['ol-list'], top = l.scrollTop, rows = l.children, room, y = 0, end = 0, i, h;
+    l.style.maxHeight = '';
+    room = l.clientHeight;
+    if (room && l.scrollHeight - room > 4) {
+      for (i = 0; i < rows.length; i++) {            // an admin's rows differ in height
+        h = rows[i].offsetHeight;
+        if (y + h * 0.65 > room) break;
+        end = Math.round(y + h * 0.65);              // enough of the next name to read as one
+        y += h;
+      }
+      l.style.maxHeight = end + 'px';
+    }
+    l.scrollTop = top;
+    fadeList();
   }
 
   function loadBoard() {
@@ -550,14 +570,14 @@
       loadedOnce = true;
       renderRows(rows, admin);
       setLoad(rows.length ? 'ok' : 'empty');
-      fadeList();
       text(el['ol-board-msg'], notice || (rows.length ? '' : 'No scores yet. Be the first.'));
+      fitList();
       return Online.myRank();
     }).then(function (mine) {
       el['ol-myrank'].textContent = mine
         ? ('Your best: #' + mine.rank + ' with ' + SK.num(mine.score))
         : '';
-      fadeList();
+      fitList();
     }).catch(function (err) {
       renderRows([]);
       setLoad('error');
@@ -1176,7 +1196,7 @@
       /* Saved, but held for bot review (supabase/schema.sql, section 3b).
          Say so: a RANK line that silently excludes the run would be a lie. */
       if (res.flagged) {
-        setStatus('saved - held for review, not on the board yet');
+        setStatus('Saved. Held for review, not on the board yet.');
         return null;
       }
       return Online.myRank().then(function (mine) {
@@ -1227,7 +1247,7 @@
     el['ol-signin'].addEventListener('click', function () { showAuth('signin'); });
     el['ol-signout'].addEventListener('click', onSignOut);
     el['ol-list'].addEventListener('scroll', fadeList);
-    global.addEventListener('resize', function () { if (open) fadeList(); });
+    global.addEventListener('resize', function () { if (open) fitList(); });
     el['ol-form'].addEventListener('input', function (e) { e.target.removeAttribute('aria-invalid'); });
     if (el['ol-done']) el['ol-done'].addEventListener('click', closeOverlay);
     if (el['ol-retry']) el['ol-retry'].addEventListener('click', function () { loadBoard(); });
