@@ -72,9 +72,11 @@
        markup and the game is untouched.
        ========================================================= -->
   <div id="ol" class="ol" hidden aria-hidden="true">
-    <div class="ol-panel" role="dialog" aria-modal="true" aria-labelledby="ol-title">
-      <button type="button" id="ol-close" class="ol-close" aria-label="Close">&#215;</button>
-      <h2 id="ol-title" class="ol-title">GLOBAL LEADERBOARD</h2>
+    <div class="ol-panel" role="dialog" aria-modal="true" aria-labelledby="ol-title" tabindex="-1">
+      <div class="ol-head">
+        <h2 id="ol-title" class="ol-title">GLOBAL LEADERBOARD</h2>
+        <button type="button" id="ol-close" class="ol-close" aria-label="Close">&#215;</button>
+      </div>
 
       <section id="ol-board" class="ol-view">
         <p id="ol-account" class="ol-account"></p>
@@ -203,34 +205,40 @@
        can never drift from what the model will actually accept.
        ========================================================= -->
   <div id="sh" class="ol" hidden aria-hidden="true">
-    <div class="ol-panel sh-panel" role="dialog" aria-modal="true" aria-labelledby="sh-title">
-      <button type="button" id="sh-close" class="ol-close" aria-label="Close">&#215;</button>
-      <h2 id="sh-title" class="ol-title">YOUR SHIP</h2>
-
-      <!-- The rocket, drawn by js/rocket.js - the real renderer, not an
-           illustration of it. A mock-up here would be free to disagree with
-           the thing that actually flies. -->
-      <div class="sh-preview">
-        <canvas id="sh-canvas" width="240" height="230"
-                role="img" aria-label="Preview of your rocket"></canvas>
+    <div class="ol-panel sh-panel" role="dialog" aria-modal="true" aria-labelledby="sh-title" tabindex="-1">
+      <div class="ol-head">
+        <h2 id="sh-title" class="ol-title">YOUR SHIP</h2>
+        <button type="button" id="sh-close" class="ol-close" aria-label="Close">&#215;</button>
       </div>
 
-      <p id="sh-crown" class="sh-crown" hidden></p>
+      <!-- The only part of the panel that scrolls. The buttons are outside it,
+           so DONE stays on screen at any height. -->
+      <div class="sh-body">
+        <!-- The rocket, drawn by js/rocket.js - the real renderer, not an
+             illustration of it. A mock-up here would be free to disagree with
+             the thing that actually flies. Its size comes from the CSS;
+             js/ui_ship.js matches the pixels to the screen. -->
+        <div class="sh-preview">
+          <canvas id="sh-canvas" role="img" aria-label="Preview of your rocket"></canvas>
+        </div>
 
-      <!-- One tab per part - nose, window, body, fire - built by
-           js/ui_ship.js from SK.Ship.PARTS. The grid below paints
-           whichever part is selected. -->
-      <div id="sh-parts" class="sh-parts" role="tablist"
-           aria-label="Part of the ship"></div>
+        <p id="sh-crown" class="sh-crown" hidden></p>
 
-      <div id="sh-swatches" class="sh-swatches" role="radiogroup"
-           aria-label="Ship colour"></div>
+        <!-- One tab per part - nose, window, body, fire - built by
+             js/ui_ship.js from SK.Ship.PARTS. The grid below paints
+             whichever part is selected. -->
+        <div id="sh-parts" class="sh-parts" role="tablist"
+             aria-label="Part of the ship"></div>
 
-      <p id="sh-msg" class="ol-msg" role="status" aria-live="polite"></p>
+        <div id="sh-swatches" class="sh-swatches" role="radiogroup"
+             aria-label="Ship colour"></div>
 
-      <div class="ol-actions">
+        <p id="sh-msg" class="ol-msg" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="ol-foot sh-foot">
+        <button type="button" id="sh-reset" class="ol-btn" aria-label="Reset to default">RESET</button>
         <button type="button" id="sh-done" class="ol-btn ol-btn-primary">DONE</button>
-        <button type="button" id="sh-reset" class="ol-btn">RESET TO DEFAULT</button>
       </div>
     </div>
   </div>

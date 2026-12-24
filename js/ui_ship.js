@@ -67,6 +67,9 @@
   /* Backdrop-dismiss guard (see the click wiring); reset on open/close so a
      pointerdown that never got its click cannot arm the next open. */
   var downOnBackdrop = false;
+  /* False from the moment the panel opens until a press lands inside it: a
+     click before that belongs to the tap that opened the panel. */
+  var pressed = false;
   var lastFocus = null;
   var part = 'body';         // the part the swatch grid is currently painting
   var tabs = [];             // one per part
@@ -78,7 +81,8 @@
       if (!node) return false;         // markup absent: no customiser at all
       el[IDS[i]] = node;
     }
-    return true;
+    el.panel = el.sh.querySelector('.ol-panel');
+    return !!el.panel;
   }
 
   function label(p) { return SK.Ship.PART_INFO[p].label; }
@@ -95,6 +99,11 @@
   var PREVIEW_T = 0.0;
   var PREVIEW_BURN = 0.55;
   var PREVIEW_THRUST = 0.62;
+  /* Nose up and to the right, the way the ship leaves an orbit. */
+  var PREVIEW_ANG = -0.32;
+  /* Star positions as fractions of the box, so every width gets the same sky. */
+  var PREVIEW_STARS = [[0.05, 0.22], [0.13, 0.80], [0.22, 0.12], [0.31, 0.90],
+    [0.44, 0.10], [0.52, 0.86], [0.70, 0.14], [0.76, 0.78], [0.88, 0.26], [0.95, 0.64]];
 
   function drawPreview() {
     var c = el['sh-canvas'];
@@ -102,40 +111,52 @@
     try { ctx = c.getContext('2d'); } catch (e) { return; }
     if (!ctx || !SK.Rocket) return;
 
-    ctx.clearRect(0, 0, c.width, c.height);
+    /* The CSS owns the size of the box and this owns its pixels: as many as
+       the screen really has, up to 2x like the game canvas, or the ship is
+       soft on a phone. Nothing to draw into while the panel is hidden. */
+    var w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    var dpr = Math.min(global.devicePixelRatio || 1, 2);
+    var bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (c.width !== bw) c.width = bw;
+    if (c.height !== bh) c.height = bh;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
 
     /* The starfield the ship is actually seen against. Without it the panel
        judges a colour on a flat dark rectangle, and the whole point of the
        readability rule in js/ship.js is how these read against THIS. */
-    var bg = ctx.createLinearGradient(0, 0, 0, c.height);
+    var bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#0a0d22');
     bg.addColorStop(1, '#05060f');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(200,225,245,0.45)';
+    for (var i = 0; i < PREVIEW_STARS.length; i++) {
+      ctx.fillRect(PREVIEW_STARS[i][0] * w, PREVIEW_STARS[i][1] * h, 1.5, 1.5);
+    }
 
     /* The preview always shows the player's OWN paint - it is what they are
        editing, and a preview that stayed gold while they tapped swatches
        would look exactly like a customiser that does nothing. While they
        wear the crown the gold ship is drawn beside it, smaller and labelled,
-       because that is what they actually fly until somebody beats them.
-
-       Nose up: draw() rotates by (ang + PI/2), so -PI/2 points the ship at
-       the top of the panel and puts the plume underneath it. */
+       because that is what they actually fly until somebody beats them. */
     var opts = { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.saved() };
+    var s = h / 120, low = h < 100;
     if (!SK.Ship.isChampion()) {
-      SK.Rocket.draw(ctx, c.width / 2, c.height * 0.42, -Math.PI / 2, 15, PREVIEW_T, opts);
+      SK.Rocket.draw(ctx, w * 0.60, h * 0.46, PREVIEW_ANG, 17 * s, PREVIEW_T, opts);
       return;
     }
-    SK.Rocket.draw(ctx, c.width * 0.36, c.height * 0.42, -Math.PI / 2, 14, PREVIEW_T, opts);
-    SK.Rocket.draw(ctx, c.width * 0.78, c.height * 0.36, -Math.PI / 2, 9, PREVIEW_T,
+    SK.Rocket.draw(ctx, w * 0.34, h * 0.42, PREVIEW_ANG, (low ? 15 : 13) * s, PREVIEW_T, opts);
+    SK.Rocket.draw(ctx, w * 0.82, h * 0.40, PREVIEW_ANG, (low ? 12 : 10) * s, PREVIEW_T,
       { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.GOLD });
     ctx.save();
-    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.font = '700 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255,194,26,0.9)';
-    ctx.fillText('#1 GOLD', c.width * 0.78, c.height * 0.92);
-    ctx.fillStyle = 'rgba(200,225,245,0.8)';
-    ctx.fillText('YOURS', c.width * 0.36, c.height * 0.92);
+    ctx.fillStyle = '#ffd75e';
+    ctx.fillText('#1 GOLD', w * 0.78, h - 8);
+    ctx.fillStyle = '#c6e0f0';
+    ctx.fillText('YOURS', w * 0.30, h - 8);
     ctx.restore();
   }
 
@@ -404,6 +425,7 @@
     if (!wired || open) return;
     open = true;
     downOnBackdrop = false;
+    pressed = false;
     lastFocus = doc.activeElement;
     el.sh.hidden = false;
     el.sh.setAttribute('aria-hidden', 'false');
@@ -412,7 +434,9 @@
     /* Asking again on open, not only at boot: the player may have just
        finished a run that put them on top. */
     refreshChampion();
-    try { el['sh-close'].focus(); } catch (e) { /* ignore */ }
+    /* The panel itself, not the X: a ring on a button nobody chose reads as
+       an instruction to press it. Tab goes on to the first control. */
+    try { el.panel.focus(); } catch (e) { /* ignore */ }
   }
 
   function closePanel() {
@@ -440,8 +464,9 @@
     }
     if (!live.length) return;
     var first = live[0], last = live[live.length - 1];
-    if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+    var at = doc.activeElement, onPanel = at === el.panel;
+    if (e.shiftKey && (at === first || onPanel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || onPanel)) { e.preventDefault(); first.focus(); }
   }
 
   function step(e) {
@@ -521,10 +546,20 @@
     /* Backdrop click closes, panel click does not - and only a click whose
        pointerdown was ALSO on the backdrop. Same Android WebView behaviour
        as js/ui_online.js: the click synthesised after the tap that opened the
-       panel is targeted at whatever is under the finger by then. Today the
-       panel covers every CUSTOMISE button, so that click lands on the panel
-       and is ignored; the guard keeps it that way when the layout moves. */
+       panel is targeted at whatever is under the finger by then. */
     var hasPointerEvents = (typeof PointerEvent === 'function');
+    /* That same late click can also land on a CONTROL: RESET and DONE sit
+       exactly where the canvas buttons are. So no click counts until a press
+       has started inside the panel. Keyboard and scripted clicks have
+       detail 0 and always pass. */
+    if (hasPointerEvents) {
+      el.sh.addEventListener('pointerdown', function () { pressed = true; }, true);
+      el.sh.addEventListener('click', function (e) {
+        if (pressed || e.detail === 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+      }, true);
+    }
     el.sh.addEventListener('pointerdown', function (e) { downOnBackdrop = (e.target === el.sh); });
     el.sh.addEventListener('pointercancel', function () { downOnBackdrop = false; });
     el.sh.addEventListener('click', function (e) {
@@ -548,6 +583,8 @@
     SK.Ship.onChange(function () {
       if (open) refresh();
     });
+    /* Turning the phone changes the size of the preview box. */
+    global.addEventListener('resize', function () { if (open) drawPreview(); }, { passive: true });
 
     if (SK.Online && typeof SK.Online.on === 'function') {
       SK.Online.on('auth', function () {

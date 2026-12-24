@@ -214,6 +214,13 @@
     decay:      ['Amber anchors release you', 'when their timer expires']
   };
 
+  /* What the first two taps do, said for the device in the player's hands. A
+     phone has no SPACE and no M, and its mute button is on every screen. */
+  var HOW = {
+    touch: ['Tap to fire the thruster and let go.', 'The next hook connects itself.'],
+    keys: ['Tap, click or SPACE fires the thruster and lets go.', 'The next hook connects itself. M mutes.']
+  };
+
   /* Text and line colours of the still screens (title, pause, game over).
      Opaque, so their contrast does not depend on what is drawn behind them. */
   var INK = {
@@ -375,6 +382,9 @@
        buttons are never drawn and nothing of them is hit-testable.
        That is the contract: playing NEVER requires an account, and a dead
        backend costs nobody a run. */
+    /* Which words the title uses, 'touch' or 'keys'. Words only: no rect may
+       depend on it. js/main.js keeps it on the last real input. */
+    this.inputHint = 'keys';
     this.online = {
       ready: false,       // is there a configured backend at all?
       signedIn: false,
@@ -2043,8 +2053,9 @@
 
     /* The first tap does not release anything: it starts the run. The button
        says that; these two lines say what the NEXT tap does. */
-    txt(ctx, 'Tap, click or SPACE fires the thruster and lets go.', W / 2, 446, 17, INK.bright, 'center', 600);
-    txt(ctx, 'The next hook connects itself. M mutes.', W / 2, 470, 17, INK.body, 'center', 500);
+    var how = HOW[this.inputHint] || HOW.keys;
+    txt(ctx, how[0], W / 2, 446, 17, INK.bright, 'center', 600);
+    txt(ctx, how[1], W / 2, 470, 17, INK.body, 'center', 500);
 
     this._drawLegend(ctx, 528);
 

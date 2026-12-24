@@ -127,8 +127,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(3, 4, 12, 0.82);
+  padding: 16px;                     /* for a WebView without max() or env() */
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(3, 4, 12, 0.86);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   /* The overlay is the one place in the game where text is meant to be
@@ -143,110 +145,164 @@ body {
   width: 100%;
   max-width: 420px;
   max-height: 100%;
-  overflow-y: auto;
-  padding: 22px 20px 20px;
+  max-height: min(100%, 720px);
+  /* A column of head, body, foot. Only the body scrolls, so the title, the X
+     and the buttons are on screen at any height. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
   border-radius: 14px;
   background: linear-gradient(180deg, #0c1030 0%, #070a1c 100%);
   box-shadow:
     0 0 0 1px rgba(53, 230, 255, 0.22),
     0 0 44px rgba(53, 230, 255, 0.12),
     0 18px 60px rgba(0, 0, 0, 0.7);
-  overscroll-behavior: contain;
+}
+/* The panel takes focus when it opens; that is for the keyboard, not a state
+   to draw. */
+.ol-panel:focus,
+.ol .ol-panel:focus-visible { outline: none; }
+
+/* Title and X are neighbours in a row, so they can never overlap. */
+.ol-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 6px 6px 16px;
+  border-bottom: 1px solid rgba(53, 230, 255, 0.16);
 }
 
 .ol-title {
-  margin: 0 0 14px;
-  font-size: 17px;
+  margin: 0;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.14em;
-  text-align: center;
+  letter-spacing: 0.06em;
+  text-align: left;
   color: #fff;
   text-shadow: 0 0 16px rgba(53, 230, 255, 0.75);
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 22px;
 }
 
-.ol-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 40px;
-  height: 40px;
-  font-size: 20px;
+.ol-close {  width: 44px;
+  height: 44px;
+  font-size: 24px;
   line-height: 1;
-  color: #9fc4e0;
+  color: #b9d8ec;
   background: none;
   border: 0;
   border-radius: 10px;
   cursor: pointer;
+  flex: 0 0 44px;
 }
-.ol-close:hover { color: #fff; background: rgba(53, 230, 255, 0.10); }
+@media (hover: hover) { .ol-close:hover { color: #fff; background: rgba(53, 230, 255, 0.10); } }
+
+.ol-view,
+.sh-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 0;
+}
+.sh-body { padding-bottom: 4px; }
+.sh-body > *,
+.ol-view > * { flex: 0 0 auto; }
+#ol-auth { padding-bottom: 8px; }
+
+/* Opaque: where the board scrolls under it (landscape phones), a see-through
+   footer shows a score row behind the button. */
+.ol-foot,
+#ol-board .ol-actions {
+  flex: 0 0 auto;
+  margin: 0 -16px;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(53, 230, 255, 0.16);
+  background: #070a1c;
+}
 
 .ol-account {
-  margin: 0 0 12px;
-  font-size: 12px;
-  text-align: center;
-  color: rgba(150, 190, 220, 0.85);
+  margin: 0 0 8px;
+  font-size: 14px;
+  text-align: left;
+  color: #b9d8ec;
+  line-height: 20px;
 }
 
 /* The two account actions live directly under the "Signed in as X" line and
-   read as a continuation of it, so they are centred under that sentence
-   rather than pushed to the edges the way .ol-links spaces the form links. */
+   read as a continuation of it, so they start where that sentence starts
+   rather than being pushed apart the way .ol-links spaces the form links. */
 .ol-account-links {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: -8px 0 10px;
+  /* Rows touch: each link is 44px tall by itself. The -4px puts the words, not
+     their padding, on the left edge of the text above. */
+  gap: 0 16px;
+  margin: 0 -4px 4px;
 }
 .ol-account-links .ol-link {
-  padding: 11px 6px;
+  padding: 12px 4px;
   min-height: 44px;
-  font-size: 12px;
+  font-size: 14px;
 }
 /* The one irreversible account action is drawn in the danger colour the
    admin Delete already uses, so it never reads as a peer of the two edits. */
 .ol-account-links .ol-link.is-danger { color: #ff8ca3; }
-.ol-account-links .ol-link.is-danger:hover { color: #ffb3c2; }
+@media (hover: hover) { .ol-account-links .ol-link.is-danger:hover { color: #ffb3c2; } }
 .ol-modbar.ol-delete-confirm {
-  margin: -4px 0 12px;
+  margin: 0 0 12px;
   /* danger tint, not the cyan moderation frame it inherits from .ol-modbar */
   background: rgba(255, 140, 163, 0.05);
   box-shadow: inset 0 0 0 1px rgba(255, 140, 163, 0.28);
 }
 
 /* ---- the board ---- */
-.ol-list {
+.ol-view > .ol-list {
+  flex: 1 1 auto;
+  min-height: 132px;
   list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
-  max-height: 46vh;
+  margin: 0;
+  /* The last rows fade out, which says "this scrolls" without a scrollbar.
+     The bottom padding lets the real last row clear the fade. */
+  padding: 0 0 20px;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .ol-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
   font-variant-numeric: tabular-nums;
+  min-height: 44px;
+  border-bottom: 1px solid rgba(143, 178, 202, 0.12);
 }
-.ol-row + .ol-row { margin-top: 2px; }
-.ol-row:nth-child(odd of .ol-row) { background: rgba(255, 255, 255, 0.022); }
 
 /* Your own line, so you can find yourself without reading every row. */
 .ol-row.is-me {
-  background: rgba(53, 230, 255, 0.12);
+  background: rgba(53, 230, 255, 0.14);
   box-shadow: inset 0 0 0 1px rgba(53, 230, 255, 0.30);
+  border-radius: 8px;
 }
 
 .ol-rank {
-  flex: 0 0 42px;
-  font-size: 12px;
+  flex: 0 0 40px;
+  font-size: 14px;
   font-weight: 700;
-  color: rgba(150, 190, 220, 0.7);
+  color: #8fb2ca;
 }
-.ol-row.is-top .ol-rank { color: #ffd75e; }
+.ol-row.is-top .ol-rank,
+.ol-row.is-top .ol-score { color: #ffd75e; }
 
 .ol-name {
   flex: 1 1 auto;
@@ -254,13 +310,13 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  color: #dff0ff;
+  font-size: 16px;
+  color: #e3f4ff;
 }
 
 .ol-score {
   flex: 0 0 auto;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 800;
   color: #fff;
 }
@@ -274,23 +330,24 @@ body {
 }
 .ol-tag {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #ff8ca3;
 }
-.ol-row:has(.ol-mod) { align-items: center; }
+.ol-row:has(.ol-mod) { min-height: 52px; }
 .ol-mod {
   flex: 0 0 auto;
-  min-height: 32px;
-  padding: 4px 8px;
+  min-height: 44px;
+  padding: 8px 10px;
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   color: rgba(53, 230, 255, 0.92);
   background: none;
   border: 1px solid rgba(53, 230, 255, 0.28);
   border-radius: 8px;
   cursor: pointer;
+  min-width: 44px;
 }
 .ol-mod[aria-expanded="true"] { background: rgba(53, 230, 255, 0.12); }
 .ol-modbar {
@@ -306,8 +363,8 @@ body {
 .ol-modq {
   flex: 1 0 100%;
   margin: 0 0 2px;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 20px;
   color: #ffd0da;
 }
 .ol-modbtn {
@@ -315,7 +372,7 @@ body {
   min-height: 44px;
   padding: 8px 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.06em;
   color: #dff0ff;
@@ -335,24 +392,28 @@ body {
    is, by definition, already confused and often on a phone. Bigger, brighter,
    and left with room for two lines, because the reset confirmation IS two
    lines and a fixed 17px box made the second one shift the layout as it
-   arrived. Contrast against the panel gradient is 12.6:1 - WCAG AAA with room,
-   and measured in the browser, not estimated. */
+   arrived. */
 .ol-msg {
-  margin: 6px 0;
-  min-height: 19px;
-  font-size: 13px;
-  line-height: 1.45;
+  margin: 4px 0;
+  min-height: 20px;
+  font-size: 14px;
+  line-height: 20px;
   text-align: center;
-  color: rgba(198, 224, 240, 0.95);
+  color: #c6e0f0;
 }
 .ol-msg.is-error { color: #ff8ca3; }
+#ol-board .ol-msg:empty,
+.ol-myrank:empty { display: none; }
 
 .ol-myrank {
-  margin: 0 0 12px;
-  font-size: 13px;
+  margin: 0 -16px;
+  font-size: 15px;
   font-weight: 700;
   text-align: center;
   color: #ffd75e;
+  padding: 10px 16px;
+  line-height: 20px;
+  border-top: 1px solid rgba(255, 215, 94, 0.28);
 }
 
 /* ---- buttons and form ---- */
@@ -361,41 +422,44 @@ body {
 .ol-btn {
   display: block;
   width: 100%;
-  padding: 13px 14px;
+  padding: 12px 14px;
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: #dff0ff;
   background: rgba(53, 230, 255, 0.07);
-  border: 1px solid rgba(53, 230, 255, 0.34);
-  border-radius: 10px;
+  border: 1px solid rgba(53, 230, 255, 0.5);
+  border-radius: 12px;
   cursor: pointer;
+  min-height: 48px;
+  line-height: 20px;
 }
-.ol-btn:hover:not(:disabled) { background: rgba(53, 230, 255, 0.14); }
+@media (hover: hover) { .ol-btn:hover:not(:disabled) { background: rgba(53, 230, 255, 0.14); } }
 .ol-btn:disabled { opacity: 0.5; cursor: default; }
 
 .ol-btn-primary {
   color: #04121a;
   background: linear-gradient(180deg, #6ff0ff 0%, #35e6ff 100%);
   border-color: transparent;
+  font-size: 16px;
 }
-.ol-btn-primary:hover:not(:disabled) { background: #8af4ff; }
+@media (hover: hover) { .ol-btn-primary:hover:not(:disabled) { background: #8af4ff; } }
 
 .ol-btn-google {
   color: #1f1f1f;
   background: #fff;
   border-color: rgba(255, 255, 255, 0.6);
 }
-.ol-btn-google:hover:not(:disabled) { background: #eceff3; }
+@media (hover: hover) { .ol-btn-google:hover:not(:disabled) { background: #eceff3; } }
 
 .ol-or {
   position: relative;
-  margin: 14px 0;
+  margin: 10px 0;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.18em;
-  color: rgba(150, 190, 220, 0.55);
+  color: #8fb2ca;
 }
 .ol-or::before {
   content: "";
@@ -408,52 +472,50 @@ body {
 }
 .ol-or span { position: relative; padding: 0 10px; background: #080b1e; }
 
-.ol-field { margin-bottom: 10px; }
+.ol-field { margin-bottom: 12px; }
 .ol-field label {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(150, 190, 220, 0.75);
+  font-size: 14px;
+  color: #b9d8ec;
+  line-height: 20px;
+  font-weight: 600;
 }
 .ol-field input {
   width: 100%;
-  padding: 11px 12px;
+  padding: 12px;
   font: inherit;
-  font-size: 15px;           /* >=16px-ish keeps iOS from zooming the page */
+  font-size: 16px;           /* below 16px iOS zooms the page on focus */
   color: #eaf6ff;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(53, 230, 255, 0.22);
-  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(143, 178, 202, 0.55);
+  border-radius: 10px;
+  min-height: 48px;
 }
-.ol-field input::placeholder { color: rgba(150, 190, 220, 0.38); }
+.ol-field input::placeholder { color: #8fb2ca; }
 /* The line that tells the player which of the two names this box wants. Quiet
    on purpose - it must be readable without competing with the label above it
-   or the error line below the button. Not uppercase: unlike a label it is a
-   sentence, and letter-spaced caps are slower to read. */
+   or the error line below the button. */
 .ol-field .ol-hint {
   margin: 4px 0 0;
-  /* 11px at 60% opacity is decoration, and on RESET PASSWORD this line is not
-     decoration: it is the sentence that tells somebody who has muddled their
-     login with their leaderboard name which of the two the single box wants.
-     12px at 78% is still visibly subordinate to the label above it and is
-     actually readable on a phone. */
-  font-size: 12px;
-  line-height: 1.4;
-  color: rgba(163, 199, 226, 0.78);
+  /* Not decoration: on RESET PASSWORD this is the sentence that tells somebody
+     who has muddled their login with their leaderboard name which of the two
+     the single box wants. */
+  font-size: 13px;
+  line-height: 18px;
+  color: #a3c7e2;
 }
 .ol-field input:focus {
   outline: none;
   border-color: rgba(53, 230, 255, 0.75);
-  box-shadow: 0 0 0 3px rgba(53, 230, 255, 0.14);
+  box-shadow: 0 0 0 3px rgba(53, 230, 255, 0.28);
 }
 
 .ol-links {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 0 12px;
+  margin: 0 -4px;
   /* Three links now ("Create an account", "Forgot password?", "Back to
      leaderboard") where there were two. On a 390px phone they do not fit on
      one line, and without this a flex row does not wrap - it squeezes, and the
@@ -467,17 +529,19 @@ body {
      and the row these sit in is the one place in the game where a mis-tap
      costs a player their way back into their account. The padding does it
      without a fixed height, so the label still wraps rather than clips. */
-  padding: 11px 2px;
+  padding: 12px 4px;
   min-height: 44px;
   font: inherit;
-  font-size: 13px;
-  color: rgba(53, 230, 255, 0.92);
+  font-size: 14px;
+  color: #6fe9ff;
   background: none;
   border: 0;
   cursor: pointer;
   text-decoration: underline;
+  min-width: 44px;
+  line-height: 20px;
 }
-.ol-link:hover { color: #8af4ff; }
+@media (hover: hover) { .ol-link:hover { color: #8af4ff; } }
 
 /* "Forgot password?" is not a peer of the other two links in importance: one
    of them offers a second account (which is exactly the wrong answer, and the
@@ -489,40 +553,54 @@ body {
   color: #6fe9ff;
   font-weight: 700;
 }
-#ol-forgot:hover { color: #b6f6ff; }
+@media (hover: hover) { #ol-forgot:hover { color: #b6f6ff; } }
 
 /* Keyboard users must be able to see where they are. */
 .ol :focus-visible {
   outline: 2px solid rgba(53, 230, 255, 0.9);
   outline-offset: 2px;
 }
+/* Inside a scroller an outer ring is cut off at the edge. */
+.sh-body :focus-visible,
+.ol-list :focus-visible { outline-offset: -2px; }
 
-/* Short screens (landscape phones): the panel scrolls, the list shrinks. */
+/* A press answers at once, on the control itself. */
+.ol-btn:active:not(:disabled),
+.ol-modbtn:active:not(:disabled),
+.ol-mod:active { background: rgba(53, 230, 255, 0.22); transform: translateY(1px); }
+.ol-btn-primary:active:not(:disabled) { background: #8af4ff; }
+.ol-btn-google:active:not(:disabled) { background: #dfe3e8; }
+.ol-close:active,
+.ol-link:active { background: rgba(53, 230, 255, 0.18); border-radius: 10px; }
+
+/* Short screens (landscape phones): the whole board scrolls as one and only
+   its button stays put. */
 @media (max-height: 560px) {
-  .ol-list { max-height: 32vh; }
-  .ol-panel { padding: 16px 16px 14px; }
+  .ol-view > .ol-list { flex: 0 0 auto; -webkit-mask-image: none; mask-image: none; }
+  #ol-board .ol-actions { position: sticky; bottom: 0; }
 }
 
 /* ===== Ship customiser =====
    Scoped under .sh-*, but the panel itself is a .ol / .ol-panel, so the frame,
-   the backdrop, the title, the close button, the message line and the actions
-   are literally the same rules the leaderboard uses. Only the two things the
-   leaderboard has no equivalent of are new: the preview and the swatch grid.
+   the backdrop, the title, the close button, the message line and the buttons
+   are literally the same rules the leaderboard uses. Only the things the
+   leaderboard has no equivalent of are new: the preview, the part tabs and the
+   swatch grid.
 
    Unlike the account overlay, NOTHING here is gated on a backend - the
    customiser ships in every build, including a file:// open with no network,
    so these rules are always live. */
 
-.sh-preview {
-  display: flex;
-  justify-content: center;
-  margin: 0 0 12px;
-}
+.sh-foot { margin: 0; display: flex; gap: 12px; }
+.sh-foot #sh-reset { flex: 0 0 116px; }
+.sh-foot #sh-done { flex: 1 1 auto; }
+
+.sh-preview { margin: 0 0 12px; }
 
 .sh-preview canvas {
-  width: 240px;
-  max-width: 100%;
-  height: auto;
+  display: block;
+  width: 100%;
+  height: 120px;
   border-radius: 12px;
   /* The same neon frame the game canvas wears, at a smaller radius: the
      preview is a little window onto the same screen, not an illustration. */
@@ -531,6 +609,8 @@ body {
     0 0 26px rgba(53, 230, 255, 0.10),
     0 10px 30px rgba(0, 0, 0, 0.55);
 }
+/* With the crown sentence on screen the preview gives up the room for it. */
+.sh-body:has(.sh-crown:not([hidden])) .sh-preview canvas { height: 88px; }
 
 /* The crown line. Gold rather than cyan because it is the one sentence in the
    panel that is about the gold hull, and it sits directly under a rocket that
@@ -538,9 +618,9 @@ body {
    on the title screen, so "gold means top of the board" stays one idea. */
 .sh-crown {
   margin: 0 0 12px;
-  font-size: 12px;
-  line-height: 1.45;
-  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
   color: #ffd75e;
 }
 
@@ -553,63 +633,65 @@ body {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
 }
 
 .sh-part {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 2px;
-  min-height: 44px;
+  gap: 5px;
+  padding: 6px 0;
+  min-height: 46px;
   font: inherit;
-  color: rgba(190, 220, 240, 0.75);
+  color: #b9d8ec;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(53, 230, 255, 0.16);
   border-radius: 10px;
   cursor: pointer;
 }
-.sh-part:hover { background: rgba(53, 230, 255, 0.10); }
-.sh-part .sh-dot { width: 14px; height: 14px; }
+@media (hover: hover) { .sh-part:hover { background: rgba(53, 230, 255, 0.10); } }
+.sh-part .sh-dot { width: 10px; height: 10px; }
+.sh-part .sh-cap { font-size: 12px; }
 .sh-part.is-on {
-  background: rgba(53, 230, 255, 0.14);
+  background: rgba(53, 230, 255, 0.2);
   border-color: rgba(53, 230, 255, 0.85);
-  color: #eaf6ff;
+  color: #fff;
+  box-shadow: inset 0 -3px 0 #35e6ff;
 }
 
 /* ---- the swatch grid ----
-   Four across. On a 390px phone the panel is 358px wide inside its padding,
-   so a cell is ~80px - a 44px-plus tap target with its label under it, and
-   the thirteen cells (twelve colours plus the locked gold) land as four rows
-   with no scroll. */
+   Four across, every row the same height. At 360x640 a cell is 68x64 and the
+   whole panel fits without a scroll; test/screens.mjs measures it. */
 .sh-swatches {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin: 0 0 4px;
+  gap: 8px 6px;
+  margin: 0;
+  grid-auto-rows: 1fr;
 }
 
 .sh-swatch {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 9px 2px 7px;
-  min-height: 62px;
+  gap: 4px;
+  padding: 6px 0;
+  min-height: 64px;
   font: inherit;
-  color: rgba(190, 220, 240, 0.8);
+  color: #c6e0f0;
   background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(53, 230, 255, 0.16);
+  border: 1px solid rgba(143, 178, 202, 0.22);
   border-radius: 10px;
   cursor: pointer;
+  justify-content: center;
 }
-.sh-swatch:hover { background: rgba(53, 230, 255, 0.10); }
+@media (hover: hover) { .sh-swatch:hover { background: rgba(53, 230, 255, 0.10); } }
 
 .sh-dot {
   display: block;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   /* A thin white rim, because four of the twelve colours are light enough to
      lose their own edge against the panel and read as a smudge without it. */
@@ -617,34 +699,35 @@ body {
 }
 
 .sh-cap {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1.1;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
   text-align: center;
 }
+.sh-swatch .sh-cap { font-size: 11px; line-height: 14px; }
 
-/* The selected cell. A ring plus a glow rather than a colour change: the cell
+/* The selected cell. A ring rather than a colour change: the cell
    already carries a colour, and the one thing the selection must not do is
    argue with it. */
 .sh-swatch.is-on {
   background: rgba(53, 230, 255, 0.14);
-  border-color: rgba(53, 230, 255, 0.85);
+  border-color: #35e6ff;
   color: #eaf6ff;
-  box-shadow: 0 0 16px rgba(53, 230, 255, 0.22);
+  box-shadow: 0 0 0 1px #35e6ff;
 }
 
 /* A colour this part cannot take ON THIS SHIP - a pale window on a pale
-   hull, say. Dimmed and crossed rather than hidden: the grid keeps its shape
+   hull, say. The dot is dimmed and crossed (the name stays readable) rather than
+   hidden: the grid keeps its shape
    when the body changes, and the reason is one tap (or one hover) away.
    The refusal itself lives in SK.Ship.set(); this is only its explanation. */
 .sh-swatch.is-blocked {
   cursor: not-allowed;
-  opacity: 0.38;
+  color: #8fb2ca;
 }
-.sh-swatch.is-blocked:hover { background: rgba(255, 255, 255, 0.03); }
+@media (hover: hover) { .sh-swatch.is-blocked:hover { background: rgba(255, 255, 255, 0.03); } }
 .sh-swatch.is-blocked .sh-dot {
+  opacity: 0.38;
   background-image: linear-gradient(135deg, transparent 45%, rgba(6, 7, 19, 0.9) 45%,
     rgba(6, 7, 19, 0.9) 55%, transparent 55%) !important;
 }
@@ -660,7 +743,7 @@ body {
   color: rgba(255, 215, 94, 0.85);
   cursor: not-allowed;
 }
-.sh-swatch.is-locked:hover { background: rgba(255, 194, 26, 0.08); }
+@media (hover: hover) { .sh-swatch.is-locked:hover { background: rgba(255, 194, 26, 0.08); } }
 .sh-swatch.is-locked .sh-dot { opacity: 0.85; }
 
 /* Worn, not merely displayed: while the player really is #1 the gold cell is
@@ -674,9 +757,18 @@ body {
   box-shadow: 0 0 18px rgba(255, 194, 26, 0.28);
 }
 
-/* Short screens (landscape phones): the preview is the first thing that can
-   afford to shrink - the swatches are the controls, and they cannot. */
-@media (max-height: 560px) {
-  .sh-preview canvas { width: 150px; }
-  .sh-preview { margin-bottom: 8px; }
+/* Room for two lines, so an answer never pushes the grid about. */
+#sh-msg { margin: 6px 0 2px; min-height: 36px; font-size: 13px; line-height: 18px; }
+
+.sh-part:active,
+.sh-swatch:active { background: rgba(53, 230, 255, 0.18); }
+
+/* A taller screen gives its room to the ship. */
+@media (min-height: 760px) and (min-width: 380px) {
+  .ol-head { min-height: 60px; }
+  .sh-preview canvas { height: 168px; }
+  .sh-body:has(.sh-crown:not([hidden])) .sh-preview canvas { height: 152px; }
+  .sh-swatch { min-height: 72px; }
+  .sh-part .sh-dot { width: 12px; height: 12px; }
+  .sh-part .sh-cap { font-size: 13px; }
 }

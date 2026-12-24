@@ -18,6 +18,19 @@
 
   var game = new SK.Game(seedParam);
 
+  /* Phone words or keyboard words on the title. The first guess asks for the
+     PRIMARY pointer, so a laptop with a touch screen starts as a laptop; after
+     that the last real input decides. */
+  function firstHint() {
+    try {
+      if (global.matchMedia) {
+        return global.matchMedia('(hover: none) and (pointer: coarse)').matches ? 'touch' : 'keys';
+      }
+    } catch (e) { /* ignore */ }
+    return ('ontouchstart' in global) ? 'touch' : 'keys';
+  }
+  game.inputHint = firstHint();
+
   /* ---------------- fit the logical canvas into the stage ------------ */
   var scaleX = 1, scaleY = 1;
 
@@ -95,6 +108,8 @@
        except the primary one, are not gameplay input. */
     if (e.isPrimary === false) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch') game.inputHint = 'touch';
+    else if (e.pointerType === 'mouse') game.inputHint = 'keys';
     onDown(e);
   }
 
@@ -103,11 +118,13 @@
   } else {
     stage.addEventListener('touchstart', function (e) {
       lastTouchAt = Date.now();
+      game.inputHint = 'touch';
       onDown(e);
     }, { passive: false });
     stage.addEventListener('mousedown', function (e) {
       if (e.button !== 0) return;
       if (Date.now() - lastTouchAt < TOUCH_GHOST_MS) return;   // ghost click
+      game.inputHint = 'keys';
       onDown(e);
     }, { passive: false });
   }
@@ -133,6 +150,10 @@
     if (SK.UIShip && SK.UIShip.isOpen && SK.UIShip.isOpen()) return;
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+
+    /* After the guards on purpose: a phone's on-screen keyboard also sends
+       keydown while the player types into the sign-in form. */
+    game.inputHint = 'keys';
 
     var k = e.code || e.key;
     if (k === 'Space' || k === 'Enter' || k === 'ArrowUp' || k === 'KeyW' || k === ' ') {

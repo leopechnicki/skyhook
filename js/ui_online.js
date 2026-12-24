@@ -54,7 +54,8 @@
     for (var j = 0; j < SOFT_IDS.length; j++) {
       el[SOFT_IDS[j]] = doc.getElementById(SOFT_IDS[j]) || null;
     }
-    return true;
+    el.panel = el.ol.querySelector('.ol-panel');
+    return !!el.panel;
   }
 
   /* The whole point of this change: which field is the public name and which
@@ -193,6 +194,9 @@
      on every open/close so a pointerdown that never got its click (Escape,
      pointercancel) cannot arm the next open. */
   var downOnBackdrop = false;
+  /* False from the moment the panel opens until a press lands inside it: a
+     click before that belongs to the tap that opened the panel. */
+  var pressed = false;
   var mode = 'signin';        // a key of MODES
   var busy = false;
   var lastFocus = null;
@@ -222,8 +226,8 @@
   }
 
   /* The auth message line is the LAST element in #ol-auth - it renders below
-     the submit button, inside a panel that is `max-height: 100%;
-     overflow-y: auto`. On a short viewport (a phone in landscape, a laptop
+     the submit button, inside a view that scrolls. On a short viewport (a
+     phone in landscape, a laptop
      with a short window) the button the player just pressed is the last thing
      in view and the answer to it is painted off the bottom of the scroll
      area. A truthful message nobody can see is the same bug as no message, so
@@ -262,6 +266,9 @@
     game.online.signedIn = s.signedIn;
     game.online.username = s.username;
     game.online.canSignIn = settled && !s.signedIn && !s.readOnlyScores;
+    /* Signing in sends the parked run, so signing out again on the same
+       game-over screen must not offer it a second time. */
+    if (s.signedIn) game.online.runWaiting = false;
   }
 
   function setStatus(s) {
@@ -599,8 +606,17 @@
     focusFirst();
   }
 
+  /* The panel itself, not the X: a ring on a button nobody chose reads as an
+     instruction to press it. Tab goes on to the first control. */
+  function focusPanel() {
+    try { el.panel.focus(); } catch (e) { /* ignore */ }
+  }
+
   function focusFirst() {
     var spec = MODES[mode] || MODES.signin;
+    /* On a phone a focused field opens the keyboard over the form before the
+       player has read it, and hides "Continue with Google". */
+    if (game && game.inputHint === 'touch') { focusPanel(); return; }
     /* A view with no fields at all (ACCOUNT PASSWORD on a Google account) has
        nothing to type into, and focusing a disabled input silently does
        nothing - which would leave the keyboard on the page behind the dialog.
@@ -617,11 +633,12 @@
     if (!wired || open) return;
     open = true;
     downOnBackdrop = false;
+    pressed = false;
     lastFocus = doc.activeElement;
     el.ol.hidden = false;
     el.ol.setAttribute('aria-hidden', 'false');
     if (view === 'auth') showAuth('signin'); else showBoard();
-    if (view !== 'auth') { try { el['ol-close'].focus(); } catch (e) {} }
+    if (view !== 'auth') focusPanel();
   }
 
   /* EVERY way out of SET A NEW PASSWORD that is not "I set one".
@@ -677,8 +694,9 @@
     }
     if (!live.length) return;
     var first = live[0], last = live[live.length - 1];
-    if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+    var at = doc.activeElement, onPanel = at === el.panel;
+    if (e.shiftKey && (at === first || onPanel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || onPanel)) { e.preventDefault(); first.focus(); }
   }
 
   /* --------------------------------------------------------------- actions */
@@ -1185,6 +1203,18 @@
     /* Without Pointer Events (WebView < Chromium 55, old Safari) nothing
        would ever arm the guard, so fall back to the plain click there. */
     var hasPointerEvents = (typeof PointerEvent === 'function');
+    /* That same late click can also land on a CONTROL: the form's buttons sit
+       where the canvas buttons are. So no click counts until a press has
+       started inside the panel. Keyboard and scripted clicks have detail 0
+       and always pass. */
+    if (hasPointerEvents) {
+      el.ol.addEventListener('pointerdown', function () { pressed = true; }, true);
+      el.ol.addEventListener('click', function (e) {
+        if (pressed || e.detail === 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+      }, true);
+    }
     el.ol.addEventListener('pointerdown', function (e) { downOnBackdrop = (e.target === el.ol); });
     el.ol.addEventListener('pointercancel', function () { downOnBackdrop = false; });
     el.ol.addEventListener('click', function (e) {

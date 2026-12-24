@@ -5,7 +5,8 @@
  *
  *   TITLE      the button opens the sign-in form; no run starts
  *   GAME OVER  the same, and the results screen stays where it is
- *   THE RUN    the run parked while signed out is sent after signing in
+ *   THE RUN    the run parked while signed out is sent after signing in, and
+ *              is not offered again after signing out
  *   ELSEWHERE  a tap anywhere else still retries at once
  *   NO OFFER   no button where signing in would not help: already signed in,
  *              nothing parked, read-only scores, no backend, before RETRY_LOCK
@@ -80,8 +81,14 @@ try {
     check('...and the button is gone', (await button(page)) === null);
     if (await page.locator('#ol').isVisible()) await page.click('#ol-close');
 
+    await page.evaluate(() => window.SK.UI.open('board'));
+    await page.click('#ol-signout');
+    await page.waitForFunction('window.__SKYHOOK.game.online.signedIn === false', null, { timeout: 5000 });
+    await page.click('#ol-close');
+    check('signed out again on the same screen: the sent run is not offered twice', (await button(page)) === null);
+
     await tapAt(page, ...BUTTON);
-    check('signed in: a tap where the button was retries', (await state(page)) === 'playing');
+    check('a tap where the button was retries', (await state(page)) === 'playing');
 
     check('no page errors', page.errors.length === 0, page.errors.join(' | '));
     await context.close();
