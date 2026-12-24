@@ -229,13 +229,12 @@ manifest and this answer in step.
 ## 15. Testing tracks (what to do with the AAB)
 
 1. **Internal testing** first: Release > Testing > Internal testing > Create
-   release > upload `skyhook-1.1.1-vc3-release-signed.aab` (sha256
-   `9ed8ca11195971d8a652451a8133e241bb82a9342bd0aa41c8be840b2f3adb97`; path
-   in `android-app/PLAYSTORE_READY_REPORT.md` section 2). It is the first
-   build with the in-game account deletion that section 9 declares - never
-   upload the older vc2 file. Play App Signing: accept "Use Google-generated
+   release > upload `skyhook-1.1.2-vc4-release-signed.aab` (sha256
+   `73b1734a483f155a7f6ae5b51cf5b97b0574d8eb28c4cb7dfe810ce9a9fcb128`; path
+   in `android-app/PLAYSTORE_READY_REPORT.md` section 2). Never upload the
+   older vc2 or vc3 files. Play App Signing: accept "Use Google-generated
    key" - Google creates the app signing key, the AAB was signed with the
-   upload key only. Release name `1.1.1 (3)`.
+   upload key only. Release name `1.1.2 (4)`.
 2. Add tester emails (Leo's own Google account is enough for internal) and
    open the opt-in link on a phone.
 3. Only afterwards, **Closed testing**: Play requires new personal developer

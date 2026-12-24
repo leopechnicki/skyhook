@@ -2,7 +2,8 @@
 
 Written on branch `crew/feat/playstore-ready` on 2026-09-25; updated
 2026-09-26 for **vc3 / 1.1.1** (in-game account deletion) and merged to
-`main` through PR #34 after review. Everything that can be done
+`main` through PR #34 after review; updated 2026-12-25 for **vc4 / 1.1.2**
+(player polish), which is now the file to upload. Everything that can be done
 for a Play release **without Leo's identity, Leo's money or a Google account**
 has been done and is verified below with the commands and their output. What
 is left is a short list at the very end, with a time estimate per item.
@@ -29,19 +30,27 @@ the upload keystore and its passwords live only in `C:\Users\leops\.skyhook\`
 | Axon review round 1 | `0848b88` | privacy sections 1/6/7 match the code; the moderation log keeps the decision but blanks a deleted player's username; an expired sign-in gets "sign in again"; every doc points at the vc3 AAB |
 | android-finish-merge | `8b4943e` on `main` | Axon **APPROVE** (round 2) + CI green -> `delete_my_account()` applied to **production** first (rolled-back dry run, then applied; secdef, pinned search_path, no args, anon revoked; data counts unchanged; prod anon call answers 401/42501) -> PR #34 squash-merged 2026-09-26 15:30 UTC -> fly.io deploy succeeded; `https://skyhookplay.com/privacy.html` 200 with the new section 7 (effective 26 September 2026); live game boots, board loads, 0 page errors |
 | android-finish-playconsole | - (no code) | Play Console checked read-only with a copy of Leo's Chrome profile: a developer account **"Pechnicki"** exists under leopsantos@hotmail.com (account chooser, `crew/data/skyhook_playconsole_20260926/02-play-console.png`). Its verification state and app list could **not** be read: the running Chrome locks its cookie store, so the copy lost the Google session on the next load (redirect to the public google.play page). Stopped there - no app created, nothing uploaded, no declaration answered, nothing paid |
+| vc4 / 1.1.2 (2026-12-24) | `3814859` + `34f25e5` | the player-polish release: right tip after a side death, real sign-in buttons, clearer phone screens, and the tap that opens a panel can no longer press a button inside it; signed bundle, emulator smoke (`docs/EMULATOR_TEST_2026-12-25_vc4.md`) |
 
 ## 2. The artefact
 
 | | |
 |---|---|
-| Upload this | `C:\Users\leops\.skyhook\out\skyhook-1.1.1-vc3-release-signed.aab` |
-| Size | 12,377,704 bytes |
-| sha256 | `9ed8ca11195971d8a652451a8133e241bb82a9342bd0aa41c8be840b2f3adb97` |
-| Built | 2026-09-26 17:22 local from this branch's `www/` after `sync-web` + `cap sync` (log `~/.skyhook/build_signed_vc3b.log`); the bundled `assets/public` carries the delete-account UI and every review fix |
-| Package / version | `com.leopechnicki.skyhook`, versionCode **3**, versionName **1.1.1**, release name `1.1.1 (3)` |
+| Upload this | `C:\Users\leops\.skyhook\out\skyhook-1.1.2-vc4-release-signed.aab` |
+| Size | 12,421,878 bytes |
+| sha256 | `73b1734a483f155a7f6ae5b51cf5b97b0574d8eb28c4cb7dfe810ce9a9fcb128` |
+| Built | 2026-12-24 23:57 local from commit `34f25e5` after `sync-web` + `cap sync` (log `~/.skyhook/build_signed_vc4.log`); the 18 web files in the bundle are identical to that commit |
+| Package / version | `com.leopechnicki.skyhook`, versionCode **4**, versionName **1.1.2**, release name `1.1.2 (4)` |
 | SDKs | compileSdk 36, **targetSdk 36** (Play's requirement for new apps since 2026-08-31), minSdk 24 (Android 7.0) |
-| Universal APK (for sideloading / emulator only, not for upload) | `skyhook-1.1.1-vc3-release-universal.apk`, 12,721,033 bytes, sha256 `e73b3b5f16a92d2a99af8e37927364bd12f13fb3a7a526971edca627f20cbdf2` |
-| Superseded, do NOT upload | `skyhook-1.1.0-vc2-release-signed.aab` (sha256 `2f2f13ad...e28f8`, no in-app deletion) and the first vc3 build of 16:59 (sha256 `850af818...280d`, before the review fixes; overwritten) |
+| Universal APK (for sideloading / emulator only, not for upload) | `skyhook-1.1.2-vc4-release-universal.apk`, 12,762,418 bytes, sha256 `3a830a48eb5f0d39845837fcd934213250f9f1d9a7b06b997ac8269b8f248b01` |
+| Superseded, do NOT upload | `skyhook-1.1.1-vc3-release-signed.aab` (sha256 `9ed8ca11...adb97`), `skyhook-1.1.0-vc2-release-signed.aab` (sha256 `2f2f13ad...e28f8`, no in-app deletion) and the first vc3 build of 16:59 (sha256 `850af818...280d`, before the review fixes; overwritten) |
+
+vc4 checks (2026-12-24): `jarsigner -verify` -> `jar verified.`;
+`bundletool validate` exit 0; versionCode 4 / versionName 1.1.2, min 24 /
+target 36, the same five permissions as vc3, **0** matches for
+`AD_ID|BILLING|ADSERVICES`; signer certificate SHA-256 `e79b258c...268d` (the
+same upload key). Emulator: `docs/EMULATOR_TEST_2026-12-25_vc4.md`. The store
+screenshots in `store-listing/` still show the 1.1.1 screens.
 
 vc3 checks (2026-09-26): `jarsigner -verify` -> `jar verified.`;
 `bundletool validate` exit 0; manifest `versionCode="3" versionName="1.1.1"`,
@@ -218,8 +227,8 @@ live, so the account sign-up and "merge this PR" steps are gone.
    `https://skyhookplay.com/privacy.html` (live). **25 min.**
 6. **Upload the AAB to Internal testing**: Release -> Testing -> Internal
    testing -> Create release -> accept Play App Signing (Google-generated
-   key) -> upload `C:\Users\leops\.skyhook\out\skyhook-1.1.1-vc3-release-signed.aab`
-   (sha256 `9ed8ca11...adb97`, release name `1.1.1 (3)`) -> paste the
+   key) -> upload `C:\Users\leops\.skyhook\out\skyhook-1.1.2-vc4-release-signed.aab`
+   (sha256 `73b1734a...fcb128`, release name `1.1.2 (4)`) -> paste the
    release notes from section 16 -> add `leopsantos@hotmail.com` as a tester
    -> Save and publish -> install from the opt-in link on your phone.
    **10 min**, plus Play's processing (minutes to a few hours).
@@ -234,4 +243,4 @@ live, so the account sign-up and "merge this PR" steps are gone.
    invite 12 people. **15 min** to set up; the 14 days run on their own.
 Total hands-on: roughly **70 minutes**; the 14-day closed test is the long pole.
 
-Crew Leo Agile dev team, 2026-09-25, updated 2026-09-26.
+Crew Leo Agile dev team, 2026-09-25, updated 2026-09-26 and 2026-12-25.
