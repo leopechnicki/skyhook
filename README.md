@@ -189,6 +189,9 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/ui_online.js` | 975 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
 | `js/ui_ship.js` | 574 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
+| `js/urgency.js` | 138 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
+| `js/urgency_view.js` | 586 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
+| `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
@@ -205,6 +208,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
+| `test/urgency.mjs` | 238 | Prototype rules without a browser: off changes nothing, the promised times, fair releases, same run at any frame rate |
+| `test/urgency_lab.mjs` | 212 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
@@ -237,6 +242,31 @@ faster and stronger statement than re-running the balance sweep.
 `test/smoke.mjs` spins up a local HTTP server, boots the game in a real browser (Google Chrome if installed, otherwise Playwright's bundled Chromium), runs an in-page bot that plays through the real input path, and verifies the full lifecycle: title screen, gameplay (hooks, scoring, combos), game over, restart, localStorage persistence, mute toggle, keyboard (SPACE starts a run and fires the thruster, M mutes), ad slot hidden and ad-code-free, mobile viewport, `file://` protocol, and a clean console. It writes screenshots to `test/screenshots/` (git-ignored).
 
 `test/balance.mjs` loads the real game logic into a DOM stub and simulates hundreds of runs at fixed 60 Hz across four synthetic skill profiles, then prints score distributions, death causes, and run lengths. It is a reporting tool, not a pass/fail gate.
+
+## Prototype: a reason to leave (local test)
+
+On an ordinary body an orbit is safe forever. `urgency-lab.html` tries two ways to
+change that, alone and together. The game itself does not load them: with
+`js/urgency.js` missing or switched off, every tick is the same as before.
+
+- **Star.** A dying star stands below the screen. Staying lets it come closer,
+  every new height pushes it back, and the distance decides which stage of the
+  explosion you see: a swelling supergiant, the core collapse, the first light of
+  the shock, the torn-off layers.
+- **Orbit.** After 10 s on a body (6 s once three hooks are made) drag pulls the
+  ring inwards for 4.5 s. One release at any moment stops it.
+
+An older version had a line that always rose and a flight timer. Both could end a
+run that was going well, so they were removed. These rules keep that lesson: only
+staying presses, flight is never timed, the tutorial is exempt, and the end is
+visible for seconds before it comes.
+
+```
+npm start                                       # then open /urgency-lab.html, keys 1 to 4 switch
+npm run test:urgency                            # the rules
+npm run test:urgency-lab                        # the page
+node test/balance.mjs 500 --seed=4242 --urgency # every player in every version, on the same worlds
+```
 
 ## Browser support
 

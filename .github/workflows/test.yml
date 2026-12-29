@@ -70,6 +70,12 @@ jobs:
       - name: Input latency gate
         run: node test/latency.mjs
 
+      # The local prototype (urgency-lab.html). The first check is the one the
+      # live game needs: with the rules off, or the file missing, every tick is
+      # the same as before.
+      - name: Urgency prototype (off changes nothing + its own promises)
+        run: node test/urgency.mjs
+
       # The game-over screen teaches one correction per death. It has to be
       # about the body the ship actually left, read off the drawn text over
       # hundreds of seeded runs. Pure Node, a few seconds.
@@ -261,6 +267,10 @@ jobs:
       # off the screen, at 360x640, 390x844 and 1280x900.
       - name: Still screens and panels, measured
         run: node test/screens.mjs
+      # The prototype page: the switch, the star never over the play field,
+      # reduced motion stands still, nothing leaves the machine.
+      - name: Urgency prototype page
+        run: node test/urgency_lab.mjs
       # The packed itch.io copy, in a frame on another site like itch.io's own
       # page: it loads, plays, signs in and keeps the score.
       - name: itch.io frame

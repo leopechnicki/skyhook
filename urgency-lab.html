@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>LOCAL TEST - SKYHOOK urgency</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<!-- A test page for js/urgency.js: the game with a switch, and without
+     js/config.js, js/online.js and the panels. No account, no leaderboard, no
+     request to anybody. It is not part of the site: the Dockerfile and
+     tools/itch.mjs name the pages they ship, and this is not one of them. -->
+<style>
+  #bar {
+    flex: none; display: flex; align-items: center; gap: 4px; height: 47px; padding: 0 4px;
+    background: #14161c; border-bottom: 3px solid #ffd400;
+    font: 800 14px/1 var(--display); color: #e8edf5;
+  }
+  #bar b { padding: 5px 4px; background: #ffd400; color: #000; font-size: 12px; line-height: 13px; text-align: center; }
+  #bar button {
+    flex: 1 1 0; min-width: 0; height: 44px; padding: 0; border: 0; border-bottom: 3px solid transparent;
+    background: #2a2e37; color: #e8edf5; font: inherit; cursor: pointer;
+  }
+  #bar button[aria-pressed="true"] { background: #fff; color: #000; border-bottom-color: #ffd400; }
+  #bar button:focus-visible { outline: 3px solid #ffd400; outline-offset: -3px; }
+  #facts { display: none; margin: 0; font: 600 16px/24px var(--text); }
+  .bare #bar { display: none; }
+  @media (min-width: 900px) {
+    #bar {
+      position: fixed; z-index: 2; left: 24px; top: 24px; width: 224px; height: auto;
+      flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; font-size: 18px;
+    }
+    #bar b { font-size: 18px; line-height: 24px; }
+    #bar button { flex: none; height: 48px; }
+    #facts { display: block; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="bar" aria-label="Version of the game">
+    <b>LOCAL TEST</b>
+    <button type="button" data-mode="off">1 OFF</button>
+    <button type="button" data-mode="star">2 STAR</button>
+    <button type="button" data-mode="orbit">3 ORBIT</button>
+    <button type="button" data-mode="both">4 BOTH</button>
+    <p id="facts"></p>
+  </nav>
+  <main id="stage">
+    <canvas id="game" width="480" height="880" aria-label="Skyhook game canvas" role="img"></canvas>
+  </main>
+</div>
+
+<script src="js/utils.js"></script>
+<script src="js/ship.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/celestial.js"></script>
+<script src="js/rocket.js"></script>
+<script src="js/urgency.js"></script>
+<script src="js/urgency_view.js"></script>
+<script src="js/game.js"></script>
+<script src="js/main.js"></script>
+<script>
+(function () {
+  var g = window.__SKYHOOK.game, q = new URLSearchParams(location.search);
+  var buttons = [].slice.call(document.querySelectorAll('#bar button'));
+  var facts = document.getElementById('facts');
+  var STAGES = ['swell', 'collapse', 'breakout', 'ejecta'];
+  if (q.get('bar') === '0') document.body.classList.add('bare');
+
+  /* A new run on the SAME seed, so the versions can be compared. */
+  function pick(mode, start) {
+    g.urgency = mode;
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
+    if (start) g.start(g.runSeed);
+  }
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () { pick(b.dataset.mode, true); b.blur(); });
+  });
+  addEventListener('keydown', function (e) {
+    var b = !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && buttons[+e.key - 1];
+    if (b) pick(b.dataset.mode, true);
+  });
+  pick(buttons.some(function (b) { return b.dataset.mode === q.get('mode'); }) ? q.get('mode') : 'both', false);
+
+  setInterval(function () {
+    var u = g.urg, s = 'seed ' + g.runSeed;
+    if (u) s += '\nthis stay ' + u.stay.toFixed(1) + ' s';
+    if (u && u.star) s += '\nstar ' + Math.round(u.dist) + ' px, ' + STAGES[g.urgView.stage];
+    facts.innerText = s;
+  }, 250);
+}());
+</script>
+</body>
+</html>

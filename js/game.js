@@ -197,7 +197,10 @@
   var CAUSE = {
     fell: 'YOU FELL OUT OF THE SKY',
     meteor: 'A METEOROID TOOK YOU OUT',
-    edge: 'YOU LEFT THE COLUMN'
+    edge: 'YOU LEFT THE COLUMN',
+    sank: 'YOU CRASHED INTO THE PLANET',
+    sankStar: 'YOU CRASHED INTO THE STAR',
+    nova: 'THE BLAST CAUGHT YOU'
   };
 
   /* A postmortem that only names the consequence teaches nothing. Every
@@ -211,7 +214,9 @@
     meteor:     ['Meteoroids drift OFF the direct line.', 'A clean release clears them.'],
     edgeStar:   ['Stars sling you far. Let go of one', 'earlier than you would a planet.'],
     edgePlanet: ['You flew off sideways. Let go when', 'the nose points at the next hook.'],
-    decay:      ['Amber anchors release you', 'when their timer expires.']
+    decay:      ['Amber anchors release you', 'when their timer expires.'],
+    sank:       ['An orbit sinks when you stay.', 'Aim, then let go before it touches.'],
+    nova:       ['Sitting still lets the star catch up.', 'Every new height wins back distance.']
   };
 
   /* What the first two taps do, said for the device in the player's hands. A
@@ -412,6 +417,12 @@
 
     this.predict = { node: null, d: 0, t: 0 };
 
+    /* What happens to a player who stays on one body: a mode of
+       js/urgency.js, read at the start of each run. 'off' is the game. */
+    this.urgency = 'off';
+    this.urg = null;
+    this.urgView = null;
+
     /* TARGET LOCK. `predict.node` already knew which body a release would
        catch, but nothing on screen said so at a single unambiguous INSTANT -
        the capture rings faded in over a 200 px distance gradient and the
@@ -451,9 +462,10 @@
 
   /* The radius the orbit maths actually uses. Floored at the body's OWN
      resting minimum (the per-body successor to the MIN_R guard), so settling
-     out of a dead-centre catch is a short wind-out and never a singularity. */
+     out of a dead-centre catch is a short wind-out and never a singularity.
+     A sinking orbit (js/urgency.js) brings its own, lower floor. */
   function orbR(p) {
-    var mn = (p.node && p.node.minR) ? p.node.minR : MIN_R;
+    var mn = p.floor || ((p.node && p.node.minR) ? p.node.minR : MIN_R);
     return Math.max(p.r, mn);
   }
 
@@ -572,6 +584,7 @@
       ang: -Math.PI / 2,
       r: startR,
       targetR: startR,
+      floor: 0,         // lowest radius the orbit maths may use; 0 = the body's own
       speed: 0,
       dir: 1,
       flyT: 0,
@@ -603,6 +616,10 @@
     this.tetherPulse = 0;
 
     this._ensureAhead();
+
+    var urgent = SK.Urgency && this.urgency !== 'off';
+    this.urg = urgent ? new SK.Urgency(this, this.urgency) : null;
+    this.urgView = urgent && SK.UrgencyView ? new SK.UrgencyView(this, still) : null;
   };
 
   /* Every body carries its own physics AND its own geometry. `minR`, `maxR`
@@ -1027,6 +1044,8 @@
     this.tutHold = false;
     n.spent = true;
     n.hooked = false;
+    if (this.urgView) this.urgView.released();
+    if (this.urg) this.urg.reset();
     p.node = null;
 
     for (var i = 0; i < 8; i++) {
@@ -1094,6 +1113,7 @@
     var cross = dx * p.vy - dy * p.vx;
 
     p.node = node;
+    if (this.urg) this.urg.reset();
 
     /* Radius continuity. The old code snapped r to MIN_R on catch while
        leaving the player at closest approach, so a bullseye teleported them
@@ -1218,6 +1238,7 @@
 
     if (p.mode === 'orbit') {
       var n = p.node;
+      var end = this.urg ? this.urg.orbit(dt) : null;
       p.speed = this._vTan(p);
 
       /* tutHold freezes the orbit on the taught tap so a first-run player can
@@ -1235,6 +1256,8 @@
       }
       p.x = n.x + Math.cos(p.ang) * p.r;
       p.y = n.y + Math.sin(p.ang) * p.r;
+      if (this.urg && this.urg.touched()) end = 'sank';
+      if (end) { this.die(end); return; }
 
       this._predictRelease();
       if (this.tutorial && this.tutStep === 0 && !this.tutHold &&
@@ -1300,6 +1323,7 @@
     }
 
     /* ---- the two ways to lose --------------------------------------
+       (js/urgency.js adds others, only where a page turns it on.)
        Both are the same sentence: the rocket left the screen. Horizontal was
        already here; vertical is new, and it is what replaces the rift.
        The camera only ever climbs, so the bottom edge is a RATCHET: every
@@ -1467,10 +1491,12 @@
     if (target < this.camY) this.camY = SK.damp(this.camY, target, 0.055, dt);
 
     this.altitude = Math.max(this.altitude, Math.round((this.startY - p.y) / 10));
+    if (this.urg) this.urg.climb();
+    if (this.urgView) this.urgView.tick(dt);
 
     /* Proximity warning, now measured against the bottom of the view. */
     var gapToFall = (this.camY + H) - p.y;
-    if (gapToFall < 190 && !this.tutorial) {
+    if (gapToFall < 190 && !this.tutorial && this._canFall()) {
       this.warnT -= dt;
       if (this.warnT <= 0) { this.warnT = clamp(gapToFall / 460, 0.14, 0.42); SK.Audio.warn(); }
     } else this.warnT = 0;
@@ -1478,6 +1504,11 @@
     this._ensureAhead();
     this._cull();
   };
+
+  /* On a tether a ship can only leave the view in the first moments after a very
+     low catch, too short to answer. Where urgency has an alarm of its own for a
+     player who stays, this one keeps to flights. */
+  Game.prototype._canFall = function () { return !this.urg || this.player.mode === 'fly'; };
 
   Game.prototype.update = function (dtRaw) {
     var dt = (typeof dtRaw === 'number' && dtRaw > 0) ? dtRaw : 0;
@@ -1516,6 +1547,7 @@
     if (this.state === 'dying') {
       this.time += dt;
       this.dyingT += dt;
+      if (this.urgView) this.urgView.dying(dt);
       this.particles.update(dt);
       if (this.dyingT > DEATH_ANIM) {
         this.state = 'over';
@@ -1547,6 +1579,10 @@
     return weight + ' ' + size + 'px ' + (weight === 800 ? 'Oxanium' : 'Barlow') + ', "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
   }
 
+  function textWidth(ctx, s, size, weight) {
+    ctx.font = font(weight, size);
+    return ctx.measureText(s).width;
+  }
   function txt(ctx, s, x, y, size, color, align, weight, glow, glowSize) {
     ctx.font = font(weight || 700, size);
     ctx.textAlign = align || 'center';
@@ -1719,6 +1755,7 @@
 
       if (this.state === 'playing') this._drawGuide(ctx);
     }
+    if (this.urgView) this.urgView.orbit(ctx);
 
     this.particles.draw(ctx);
 
@@ -1756,6 +1793,7 @@
        All of the art lives in js/rocket.js; PLAYER_R (collision) is unchanged
        and the hull is simply drawn larger than it. */
     if (this.state === 'playing') this._drawPlayer(ctx);
+    if (this.urgView) this.urgView.hint(ctx, txt, textWidth);
   };
 
   /* Where a release would send the ship, and what it would hook. Not drawn
@@ -1770,6 +1808,7 @@
        cyan when the shot lands inside a latch ring, gold when it lands
        inside the tight-hook threshold. */
     var gvx = -Math.sin(p.ang) * p.dir, gvy = Math.cos(p.ang) * p.dir;
+    if (this.urgView) this.urgView.underGuide(ctx, p.x + gvx * 15, p.y + gvy * 15, p.x + gvx * GUIDE_LEN, p.y + gvy * GUIDE_LEN);
     var pr = this.predict;
     var gCol = '255,255,255', gA = 0.30, gTip = 0.42;
     if (pr.node) {
@@ -1845,7 +1884,7 @@
       /* Steady plume tracks the speed this body actually gives you, so a
          star hook visibly runs the engine harder than a planet hook. */
       thrust: clamp(this._vTan(p) / THRUST_REF, 0, 1),
-      warn: fallGap < 150 ? 1 : 0
+      warn: fallGap < 150 && this._canFall() ? 1 : 0
     });
   };
 
@@ -2162,6 +2201,10 @@
     if (key === 'edge') key = this.lastLeft === 'star' ? 'edgeStar' : 'edgePlanet';
     return FIX[key] || ['', ''];
   };
+  Game.prototype._causeLine = function () {
+    var n = this.player.node;
+    return CAUSE[this.cause === 'sank' && n && n.kind === 'star' ? 'sankStar' : this.cause] || '';
+  };
   Game.prototype._deathTip = function () { return this._tipLines().join(' ').trim(); };
 
   Game.prototype._drawOver = function (ctx) {
@@ -2182,7 +2225,7 @@
     } else {
       txt(ctx, 'SIGNAL LOST', W / 2, 164 - slide, 50, INK.hi, 'center', 800, 'rgba(255,46,99,0.8)', 26);
     }
-    txt(ctx, CAUSE[this.cause] || '', W / 2, 200 - slide, 19, INK.danger, 'center', 700);
+    txt(ctx, this._causeLine(), W / 2, 200 - slide, 19, INK.danger, 'center', 700);
     txt(ctx, tip[0], W / 2, 242 - slide, 20, INK.bright, 'center', 500);
     txt(ctx, tip[1], W / 2, 267 - slide, 20, INK.bright, 'center', 500);
 
@@ -2240,6 +2283,7 @@
     }
 
     if (this.state !== 'title') {
+      if (this.urgView) this.urgView.behind(ctx);
       ctx.save();
       ctx.translate(sx, sy - this.camY);
       this._drawWorld(ctx);
@@ -2249,7 +2293,7 @@
     /* Bottom-edge vignette. The rift is gone; the danger it used to draw is
        now the literal bottom of the screen, so the warning is drawn there. */
     if (this.state === 'playing' || this.state === 'paused') {
-      var gap = (this.camY + H) - this.player.y;
+      var gap = this._canFall() ? (this.camY + H) - this.player.y : H;
       if (gap < 240 || this.shardPulse > 0) {
         var a = clamp(1 - gap / 240, 0, 1) * (0.35 + 0.25 * Math.sin(this.time * 10));
         var vg = ctx.createLinearGradient(0, H, 0, H * 0.42);
