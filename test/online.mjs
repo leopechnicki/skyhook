@@ -2014,6 +2014,20 @@ const WRONG = 'the-one-somebody-else-guessed';
     check('...and is sent with it', p.posts().length === 1 && p.posts()[0].body.replay.t === 'u.7');
   }
 
+  /* A device without room for the run says so instead of "saved here". */
+  for (const who of [undefined, 'ann']) {
+    const w = world(); if (who) await w.signIn(who);
+    w.b.offline = true;
+    await w.Online.submitRun(runOf(100, who));
+    const put = w.storage.set;
+    w.storage.set = (k, v) => { if (/pendingRun|unsentRuns/.test(k)) throw new Error('QuotaExceededError'); return put.call(w.storage, k, v); };
+    const res = await w.Online.submitRun(runOf(1000, who));
+    check(`storage is full (${who || 'guest'}): the run is not called kept, the one before stays`,
+      res.submitted === false && res.queued === false && !!res.reason && w.Online.pendingRun().score === 100, JSON.stringify(res));
+    w.storage.set = put;
+    check('...and with room it is', (await w.Online.submitRun(runOf(1000, who))).queued === true && w.Online.pendingRun().score === 1000);
+  }
+
   /* ---- C. whose unsent run it is ---- */
   {
     const w = world(); await w.signIn('ann');

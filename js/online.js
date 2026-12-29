@@ -1596,12 +1596,10 @@
       }
       var owner = ownerOf(run);
       if (!session) {
-        queuePending(run, owner);
-        return Promise.resolve({ submitted: false, queued: true, reason: 'not signed in' });
+        return Promise.resolve({ submitted: false, queued: queuePending(run, owner), reason: 'not signed in' });
       }
       if (owner !== session.user.id) {
-        queuePending(run, owner);
-        return Promise.resolve({ submitted: false, queued: true, reason: 'played by another account' });
+        return Promise.resolve({ submitted: false, queued: queuePending(run, owner), reason: 'played by another account' });
       }
       var body = payloadFor(run);
       return withToken(function (token) {
@@ -1632,8 +1630,9 @@
           return { submitted: false, queued: false, reason: friendly(err, 'Score refused.'),
                    code: (err && err.code) || '' };
         }
-        queuePending(run, owner);
-        return { submitted: false, queued: true, reason: friendly(err, 'Saved on this device for now.') };
+        var kept = queuePending(run, owner);
+        return { submitted: false, queued: kept, reason: kept ? friendly(err, 'Saved on this device for now.')
+          : 'This device has no room to keep the run.' };
       });
     },
 
@@ -1908,10 +1907,12 @@
 
   /* Keep only the best unsent run. A queue of every failed submission would
      grow without bound in a tunnel and replay a hundred mediocre runs on the
-     other side; the player only cares that their best one counted. */
+     other side; the player only cares that their best one counted. The answer
+     is whether the device took it: Store.set() never says that its storage
+     is full, and nobody should read "saved here" for a run that is gone. */
   function queuePending(run, owner) {
     var prev = unsent(owner);
-    if (prev && prev.score >= run.score) return;
+    if (prev && prev.score >= run.score) return true;
     var parked = {
       score: Math.floor(run.score),
       hooks: Math.floor(run.hooks),
@@ -1924,10 +1925,15 @@
     if (tel) parked.telemetry = tel;
     var rep = cleanReplay(run.replay);
     if (rep) parked.replay = rep;
-    if (!owner) { writeJSON(K_PENDING, parked); return; }
-    var map = owners(K_UNSENT);
-    map[owner] = { run: parked, at: now() };
-    writeOwners(K_UNSENT, map);
+    if (owner) {
+      var map = owners(K_UNSENT);
+      map[owner] = { run: parked, at: now() };
+      writeOwners(K_UNSENT, map);
+    } else {
+      writeJSON(K_PENDING, parked);
+    }
+    var kept = unsent(owner);
+    return !!kept && kept.score === parked.score;
   }
 
   /* "This address already has an account" arrives under more than one code

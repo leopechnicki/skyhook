@@ -135,6 +135,9 @@ create index if not exists scores_score_idx
 alter table public.scores add column if not exists telemetry    jsonb;
 alter table public.scores add column if not exists flagged      boolean not null default false;
 alter table public.scores add column if not exists flag_reasons text[]  not null default '{}';
+-- The recording of the run (section 3d). Here and not there, because
+-- scores_review() in section 3b already reads it.
+alter table public.scores add column if not exists replay       jsonb;
 
 -- The ceiling above, restated for a project whose table already exists: the
 -- CREATE TABLE is skipped there, so the constraint has to be replaced by name.
@@ -466,7 +469,6 @@ create trigger scores_ban_guard_trg
 --     update public.run_checks set state = 'pending', attempts = 0,
 --            leased_until = null where state = 'stuck';
 
-alter table public.scores add column if not exists replay jsonb;
 create index if not exists scores_replay_idx
   on public.scores (id) where replay is not null;
 

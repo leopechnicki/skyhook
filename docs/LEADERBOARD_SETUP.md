@@ -228,6 +228,7 @@ A run is held when:
 | `telemetry_incomplete` | far fewer graded releases than the run has hooks. The game grades nearly every one (up to 400) |
 | `no_telemetry` | an older cached copy of the game, or a hand-made POST |
 | `telemetry_malformed` | telemetry that did not come from the game |
+| `unchecked` | the run waits for its check (section 3d of the schema, `supabase/functions/check-run`) |
 
 **Turning it on (existing project):** re-run `supabase/schema.sql` in the SQL
 Editor, exactly as in step 2. It is idempotent and migrates the table in place;

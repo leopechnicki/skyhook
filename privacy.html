@@ -89,8 +89,8 @@
     <tr><td>A run waiting to be submitted, if you were offline</td><td>So a score is not lost when the network is. Sent the next time you are online and signed in.</td></tr>
     <tr><td>Seeds for your next runs (the numbers a world is made from), and which of your saved runs are still being checked</td><td>So a run starts at once, with or without a network.</td></tr>
   </table>
-  <p>None of this is sent to us. If you have Android's app backup switched
-    on, Android may include the app's local data in your own Google backup,
+  <p>This stays on your device, except for what section 3 lists. If you
+    have Android's app backup switched on, Android may include the app's local data in your own Google backup,
     as it does for any app that allows backup; we never see that backup.
     Uninstalling the app or clearing the site's data removes all of it.</p>
 
@@ -99,12 +99,15 @@
     <a href="https://supabase.com/privacy" rel="noopener">Supabase</a>
     (project region: EU, Frankfurt). No personal data is sent until you tap
     <em>Sign in / create account</em>. Opening the leaderboard as a guest
-    only requests the public top list from that server; like any web
+    requests the public top list from that server; like any web
     request it shows the server your IP address for the moment it is served,
     and the game stores nothing about it. The same goes for the seeds of your
-    next runs: the game asks our server for a few of them when it starts, also
-    without an account. That request says nothing about you and we store
-    nothing about it.</p>
+    next runs: the game asks our server for a few of them when it starts and
+    when few are left, also without an account. Without an account, that
+    request says nothing about you and we store nothing about it. If a run
+    saved from this device is still being checked, the game also sends that
+    run's number, when it starts and when you open the leaderboard, to ask if
+    the check is done.</p>
   <table>
     <tr><th>Data</th><th>When</th><th>What it is used for</th></tr>
     <tr><td>Email address and password</td><td>Creating an account or signing in</td>

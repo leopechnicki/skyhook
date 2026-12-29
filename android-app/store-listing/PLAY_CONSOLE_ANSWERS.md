@@ -178,12 +178,15 @@ Notes for "required or optional": the game is fully playable with **no**
 account and **no** network. Every data type above is only ever sent after the
 player chooses to sign up or sign in, so every row is Optional.
 
-### Data stored only on the device (not declared - never leaves the phone)
+### Data stored on the device (not declared for being stored; what is sent from it is in the table above)
 
 Best score, mute flag, tutorial-done flag, the four ship colours, the Supabase
-session token while signed in, and a run parked for upload while offline.
-Keys: `skyhook.best`, `skyhook.muted`, `skyhook.tutorialComplete`,
-`skyhook.shipPaint`, `skyhook.session`, `skyhook.pendingRun`.
+session token while signed in, the best run parked for upload while offline (a
+guest's and one per account), the seeds of the next runs, and the numbers of
+saved runs that are still being checked. Keys: `skyhook.best`, `skyhook.muted`,
+`skyhook.tutorialComplete`, `skyhook.shipPaint`, `skyhook.session`,
+`skyhook.pendingRun`, `skyhook.unsentRuns`, `skyhook.seeds`,
+`skyhook.runChecks`.
 
 ## 10. Government apps
 

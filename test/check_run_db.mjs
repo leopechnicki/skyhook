@@ -81,6 +81,22 @@ function play({ seed, ticket = null }, { min = 1, most = Infinity, tut = false, 
 }
 const copy = x => JSON.parse(JSON.stringify(x));
 
+/* The file may reach a live project one statement at a time, and players go on
+   saving runs meanwhile: section 3b has to work before section 3d is there. */
+{
+  const db = new PGlite();
+  await db.exec(SHIM);
+  await db.exec(SCHEMA.slice(0, SCHEMA.indexOf('-- 3d. The run check')));
+  const id = '00000000-0000-4000-8000-0000000000aa';
+  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'early@example.invalid', '{"username":"early"}')`, [id]);
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id, role: 'authenticated' })]);
+  let why = '';
+  try { await db.query('insert into public.scores (user_id, score, hooks, altitude, duration_ms) values ($1, 100, 3, 40, 9000)', [id]); }
+  catch (e) { why = e.code + ' ' + e.message; }
+  check('a run is saved while the file is only applied up to section 3c', why === '', why);
+  await db.close();
+}
+
 /* ------------------------------------------------------ one database + function */
 
 async function project({ sims } = {}) {
@@ -455,6 +471,14 @@ for (const on of [false, true]) {
   await p.sql(`update public.scores set flagged = false, flag_reasons = '{}' where id = $1`, [s3.id]);
   await p.call(s3.id);
   check('a run an admin released stays released', (await p.state(s3.id)).state === 'no_ticket' && (await p.row(s3.id)).flagged === false);
+  /* ...even when the run had a second reason that the rules find again. */
+  const withScript = play(await p.seed(lucky));
+  withScript.telemetry.syn = 5;
+  const s3b = await p.save(lucky, withScript);
+  check('on: held for script input and for its check', JSON.stringify((await p.row(s3b.id)).flag_reasons.slice().sort()) === '["synthetic_input","unchecked"]', JSON.stringify(await p.row(s3b.id)));
+  await p.sql(`update public.scores set flagged = false where id = $1`, [s3b.id]);
+  await p.call(s3b.id);
+  check('...released by hand with both reasons still written on it: it stays released', (await p.state(s3b.id)).state === 'clear' && (await p.row(s3b.id)).flagged === false, JSON.stringify(await p.row(s3b.id)));
   /* ...or held one for another reason. */
   const s4 = await p.save(lucky, play(await p.seed(lucky)));
   await p.sql(`update public.scores set flagged = true, flag_reasons = '{by_hand}' where id = $1`, [s4.id]);
