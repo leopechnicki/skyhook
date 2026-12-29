@@ -358,8 +358,13 @@ not just this game, so it belongs in that secret and nowhere else.
 The upload goes to the channel `html5`. On
 <https://itch.io/game/edit/5038130> that is one file, with **This file will be
 played in the browser** ticked, and it must be the only one: with two, the page
-may keep serving the other. The tick is set once, by hand, after the first
-upload to a new channel, and stays for the next ones.
+keeps serving the older one. itch.io ticks an upload to a new channel by itself,
+so after the first one delete the file it replaces, by hand. Later uploads
+replace the file in the channel.
+
+itch.io unpacks an upload only when somebody first opens the page, which says
+"Loading game for the first time..." until then. The check asks for that itself
+and waits, so it is never a visitor's job.
 
 ### When the run is red
 
@@ -368,7 +373,7 @@ upload to a new channel, and stays for the next ones.
 | itch.io was NOT updated | The secret is missing. See "The key". |
 | itch.io was not checked | A site did not answer, or production has no `/version.json` (it was deployed by hand without `--build-arg SKYHOOK_COMMIT=$(git rev-parse HEAD)`). The log says which. Run it again, or deploy again. |
 | `butler push` failed | Usually a revoked key. Make a new one. |
-| itch.io is not known to have the new version | The upload went through. If the log says the sites differ, the page serves another file: see "The channel on itch.io". If it names a site that did not answer, run it again. |
+| itch.io is not known to have the new version | The upload went through. If the log says the sites differ, the page serves another file: see "The channel on itch.io". If it says itch.io did not unpack the upload, run it again: that sends a new one. If it names a site that did not answer, run it again. |
 | itch.io is not known to be on skyhookplay.com's version | The daily check. Run `itch.yml` by hand. |
 
 GitHub switches off every workflow file that has a schedule once a public
