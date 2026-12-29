@@ -404,6 +404,7 @@
     /* A dark spot under what the player has to see. */
     if (g.state === 'playing' || g.state === 'paused') this._halo(ctx, g.player.x, g.player.y - g.camY, A, 0.62);
     for (i = 0; i < g.meteors.length; i++) this._halo(ctx, g.meteors[i].x, g.meteors[i].y - g.camY, A, 0.6);
+    for (i = 0; i < g.nodes.length; i++) if (!g.nodes[i].spent) this._halo(ctx, g.nodes[i].x, g.nodes[i].y - g.camY, A, 0.6);
     ctx.restore();
   };
 
