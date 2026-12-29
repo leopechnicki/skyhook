@@ -55,7 +55,7 @@ The relations are the real ones; only the constants are tuned. Consequences you 
 | `M` | Toggle mute |
 | Pause button (top right, beside mute) / `P` | Pause mid-run; `P` or a tap resumes |
 | `Esc` | Pause (never resumes - it also closes the customiser) |
-| CUSTOMISE SHIP | Paint nose / window / body / fire. On the title, the PAUSED screen and game over; a paint chosen mid-run is on the ship immediately |
+| CUSTOMISE SHIP | Paint nose / window / body / fire. On the title, the PAUSED screen and game over; a paint chosen mid-run is on the ship immediately. Gold is the #1 player's: the ship turns gold while they hold the top spot, they can repaint any part or put gold back, and their own colours return when they lose it. Which parts stay gold is kept in that browser, not on the account |
 
 Add `?seed=123` to the URL to replay a deterministic layout.
 
@@ -175,8 +175,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 
 | File | Lines | Purpose |
 |---|---|---|
-| `index.html` | 296 | Shell: canvas, ad slot, script loading |
-| `css/style.css` | 937 | Layout only (all game visuals are canvas-drawn) |
+| `index.html` | 297 | Shell: canvas, ad slot, script loading |
+| `css/style.css` | 1005 | Layout only (all game visuals are canvas-drawn) |
 | `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
 | `js/utils.js` | 264 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
 | `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
@@ -187,9 +187,9 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
 | `js/online.js` | 1969 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
 | `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
-| `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
-| `js/ui_ship.js` | 638 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
-| `supabase/schema.sql` | 1788 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
+| `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
+| `js/ui_ship.js` | 726 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
+| `supabase/schema.sql` | 1789 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `supabase/functions/check-run/` | - | Plays a saved run again on the game's own code and writes down the result; its README has the build and deploy steps |
 | `scripts/build-check-run.mjs` | 72 | Builds that function into the one file that is deployed |
 | `test/smoke.mjs` | 413 | Playwright end-to-end smoke test |
@@ -204,14 +204,15 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/moderation_db.mjs` | 292 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
 | `test/access_db.mjs` | 185 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
 | `test/check_run_db.mjs` | 791 | The run check end to end: the schema on the same in-process Postgres and the built function talking to it |
-| `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
-| `test/ship_ui.mjs` | 225 | The customiser panel in a real browser |
+| `test/ship.mjs` | 912 | Ship paint model: every menu combination and every gold mix readable, gold only for the #1 and never stored, the DB allow-list and palette remap match the client |
+| `test/ship_ui.mjs` | 273 | The customiser panel in a real browser |
+| `test/ship_crown.mjs` | 223 | The #1 player's ship in a real browser: repaint a part, put gold back, lose the top spot with the panel open, get it back |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
 | `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/stub_backend.mjs` | 169 | Shared page server with a small stand-in backend for browser tests |
+| `test/stub_backend.mjs` | 174 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
 Runtime dependencies: none. The dev dependencies are Playwright (browser tests) and PGlite (the moderation test's in-process Postgres).

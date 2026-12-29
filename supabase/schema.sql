@@ -1218,9 +1218,10 @@ grant execute on function public.my_rank() to anon, authenticated;
 --      ONCE, in ship_colour_allowed() below, and all four CHECKs call it - four
 --      copies of an eleven-item list is how one of them drifts.
 --
---   2. Champion gold (#ffc21a) is deliberately NOT on the list. Gold is a
---      rank, not a choice: the game paints it while the leaderboard says you
---      are #1 and never stores it, so there is nothing to forge. Writing gold
+--   2. Champion gold (#ffc21a) is deliberately NOT on the list. Gold comes
+--      with a rank: the game offers it, part by part, while the leaderboard
+--      says you are #1, and keeps which parts wear it in the player's own
+--      browser. It is never sent. Writing gold
 --      into your own row fails the constraint, on any part.
 --
 --   3. The COMBINATION must leave the ship readable (a pale window on a pale
@@ -1246,13 +1247,13 @@ language sql
 immutable
 as $$
   select c is null or c in (
-    '#35e6ff',  -- Signal Cyan (the default)
+    '#35e6ff',  -- Cyan (the default)
     '#1a9dff',  -- Azure
     '#8a72ff',  -- Ion Blue
     '#c957ff',  -- Nebula
     '#ff2bd6',  -- Magenta
     '#ff4d94',  -- Hot Pink
-    '#ff3b30',  -- Warning Red
+    '#ff3b30',  -- Mars Red
     '#ff7a1a',  -- Ember
     '#a8ff1f',  -- Acid
     '#1affb0',  -- Mint
@@ -1311,13 +1312,13 @@ language sql
 immutable
 as $$
   select case c
-    when '#8af4ff' then '#35e6ff'  -- Ice        -> Signal Cyan
+    when '#8af4ff' then '#35e6ff'  -- Ice        -> Cyan
     when '#ecf6ff' then '#ffffff'  -- Hull White -> Nova White
     when '#9db4d6' then '#1a9dff'  -- Gunmetal   -> Azure
     when '#7c8cff' then '#8a72ff'  -- Ion Blue
     when '#b98cff' then '#c957ff'  -- Nebula
     when '#ff7edb' then '#ff2bd6'  -- Magenta
-    when '#ff6b7d' then '#ff3b30'  -- Warning Red
+    when '#ff6b7d' then '#ff3b30'  -- Mars Red
     when '#ff9d4d' then '#ff7a1a'  -- Ember
     when '#ffd166' then '#ff7a1a'  -- Solar      -> Ember
     when '#b6ff6a' then '#a8ff1f'  -- Acid

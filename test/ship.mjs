@@ -15,10 +15,12 @@
  *      every one of the N^4 menu combinations is walked through both the
  *      gate (normalise) and the tap path (set).
  *
- *   3. THE CROWN IS EARNED, NOT STORED, AND IT GIVES THE PAINT BACK. Gold
- *      covers all four parts while the leaderboard says this player is #1,
- *      is never persisted, and the moment the crown goes the player's own
- *      four parts come back exactly.
+ *   3. GOLD IS EARNED, NOT STORED, AND IT GIVES THE PAINT BACK. While the
+ *      leaderboard says this player is #1 the ship starts gold on all four
+ *      parts and every part is theirs to repaint, or to put back to gold.
+ *      Nobody else can pick gold or keep it: it is never a stored colour,
+ *      and the moment the top spot goes the player's own four parts are what
+ *      flies.
  *
  *   4. THE PAINT PERSISTS. Choose, save, reload - locally, and through the
  *      account against a stand-in server that enforces the same allow-list
@@ -288,8 +290,8 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
   check('every refusal comes with a reason the player can read', silent === null, JSON.stringify(silent));
 
   /* The ordering trap. On the first, pastel menu a BODY change could strand
-     the current window (an Ice window on a Warning Red body, then the body
-     to Signal Cyan: the window vanished, so the body change was refused).
+     the current window (an Ice window on a Mars Red body, then the body
+     to Cyan: the window vanished, so the body change was refused).
      The saturated menu has no such pair - every chromatic mark reads on
      every body - and the one refused mark, Nova White, is refused on EVERY
      body. Both halves are asserted, so a future pastel that brings the trap
@@ -315,7 +317,7 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
 }
 
 /* ==========================================================================
- * 4. The crown: gold over every part, and the paint comes back intact
+ * 4. The crown: gold is the #1's to wear, part by part, and never to keep
  * ======================================================================= */
 {
   const { SK, storage } = load();
@@ -361,10 +363,13 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
   check('the crown is never written to storage',
     !String(storage.get(S.STORE_KEY)).includes(S.GOLD), String(storage.get(S.STORE_KEY)));
 
-  /* A pick made while crowned is saved and waits under the crown. */
+  /* A pick made while crowned is flown at once, on that part only. */
   S.set('fire', '#a8ff1f');
-  check('a pick made while crowned is saved but the ship stays gold',
-    S.saved().fire === '#a8ff1f' && S.current().fire === S.GOLD);
+  check('a pick made while #1 is the colour that part flies, the rest stays gold',
+    S.saved().fire === '#a8ff1f' && same(plain(S.current()), { ...GOLDP, fire: '#a8ff1f' }),
+    JSON.stringify(S.current()));
+  check('...and the renderer paints it',
+    same(R.resolve().fire, R.resolve({ ...GOLDP, fire: '#a8ff1f' }).fire) && !same(R.resolve().fire, crown.fire));
 
   /* Losing the top spot mid-session gives every part straight back. */
   S.setChampionName('klaudia');
@@ -376,11 +381,18 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
     same(after.nose, S.rgb(back.nose)) && same(after.trim, S.rgb(back.body)) && after.key !== crown.key,
     after.key);
 
-  /* Survives a reload while crowned: the stored paint is the custom one. */
+  /* Back on top: the mix this player made is still the mix they made. */
   S.setChampionName('leo');
+  check('getting #1 back brings the same gold parts back',
+    same(plain(S.current()), { ...GOLDP, fire: '#a8ff1f' }), JSON.stringify(S.current()));
+
+  /* Survives a reload while crowned: own paint underneath, same mix on top. */
   const { SK: SK2 } = load({ storage });
   check('reloading while #1 still loads the custom paint underneath',
     same(plain(SK2.Ship.saved()), back) && !SK2.Ship.isChampion(), JSON.stringify(SK2.Ship.saved()));
+  SK2.Ship.setPlayerName('leo'); SK2.Ship.setChampionName('leo');
+  check('...and the same gold parts once the board answers',
+    same(plain(SK2.Ship.current()), { ...GOLDP, fire: '#a8ff1f' }), JSON.stringify(SK2.Ship.current()));
 
   /* Every appearance change has to reach the renderer and the panel. */
   let beats = 0;
@@ -402,6 +414,155 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
   check('a previewed crown paints gold', SK3.Ship.current().body === SK3.Ship.GOLD);
   check('...but is not a real crown', SK3.Ship.isChampion() && !SK3.Ship.isCrowned());
   check('...and is never persisted', JSON.parse(st3.get(SK3.Ship.STORE_KEY)).body === '#a8ff1f');
+
+  /* Picks made while looking at somebody else's prize stay in the preview:
+     nothing in storage moves, and nothing the account sync would send. */
+  const bytes = JSON.stringify([...st3]);
+  const account = JSON.stringify(SK3.Ship.toStored());
+  SK3.Ship.set('nose', '#ff3b30');
+  SK3.Ship.set('body', '#ff2bd6');
+  check('a pick in the preview shows on the previewed ship',
+    same(plain(SK3.Ship.current()), { ...GOLDP, nose: '#ff3b30', body: '#ff2bd6' }),
+    JSON.stringify(SK3.Ship.current()));
+  SK3.Ship.set('body', SK3.Ship.GOLD);
+  check('...and gold can be put back in the preview', SK3.Ship.current().body === SK3.Ship.GOLD);
+  check('...with storage byte for byte as it was', JSON.stringify([...st3]) === bytes, JSON.stringify([...st3]));
+  check('...and the account copy as it was', JSON.stringify(SK3.Ship.toStored()) === account);
+  check('...and saved() still the real paint', SK3.Ship.saved().nose === SK3.Ship.DEFAULT);
+  SK3.Ship.forceChampion(false);
+  check('leaving the preview leaves nothing behind',
+    same(plain(SK3.Ship.current()), { ...plain(SK3.Ship.DEFAULTS), body: '#a8ff1f' }) &&
+    JSON.stringify([...st3]) === bytes, JSON.stringify(SK3.Ship.current()));
+}
+
+/* The #1's editor: what each pick does, and what nobody else can do. */
+{
+  const crownIt = S => { S.setPlayerName('leo'); S.setChampionName('leo'); };
+  const gold = S => ({ nose: S.GOLD, window: S.GOLD, body: S.GOLD, fire: S.GOLD });
+
+  {
+    /* The player who never opened the editor, picking the colour they already
+       own. Judged against the stored paint this is "no change" and the tap
+       does nothing; judged against the ship on screen it is a repaint. */
+    const { SK } = load();
+    const S = SK.Ship;
+    crownIt(S);
+    check('a #1 who never edited flies gold', same(plain(S.current()), gold(S)));
+    check('picking the colour already underneath takes the gold off that part',
+      S.set('body', S.DEFAULT) === true && same(plain(S.current()), { ...gold(S), body: S.DEFAULT }),
+      JSON.stringify(S.current()));
+    check('...and picking it again is a no-op', S.set('body', S.DEFAULT) === false);
+    check('gold goes back on with one pick, the colour underneath untouched',
+      S.set('body', S.GOLD) === true && same(plain(S.current()), gold(S)) && S.saved().body === S.DEFAULT);
+    check('...and picking gold again is a no-op', S.set('body', S.GOLD) === false);
+  }
+  {
+    /* Reset, for the #1, is the whole ship back to gold. Own colours stay. */
+    const { SK } = load();
+    const S = SK.Ship;
+    crownIt(S);
+    S.set('nose', '#ff3b30'); S.set('fire', '#a8ff1f');
+    check('reset while #1 is the whole ship gold again', S.reset() === true && same(plain(S.current()), gold(S)));
+    check('...with the own colours kept underneath',
+      S.saved().nose === '#ff3b30' && S.saved().fire === '#a8ff1f', JSON.stringify(S.saved()));
+    check('...and a second reset is a no-op', S.reset() === false);
+    S.setChampionName('klaudia');
+    check('reset without #1 is still the shipped default',
+      S.reset() === true && same(plain(S.current()), plain(S.DEFAULTS)));
+  }
+  {
+    /* Nobody else. Not by tapping, not by editing the browser's storage. */
+    const { SK } = load();
+    const S = SK.Ship;
+    const before = JSON.stringify(S.saved());
+    check('gold is refused on every part without #1, with the reason',
+      S.PARTS.every(k => S.set(k, S.GOLD) === false && /#1/.test(S.why(k, S.GOLD))) &&
+      JSON.stringify(S.current()) === before);
+    crownIt(S);
+    check('...and open on every part with it', S.PARTS.every(k => S.why(k, S.GOLD) === ''));
+    check('...and still not a menu colour', !S.isSwatch(S.GOLD));
+
+    const forged = ['[]', '["nose"]', '{"nose":"#ffc21a"}', '["#ffc21a"]', 'true', '[[["body"]]]', '["__proto__",7,null]', '{'];
+    const leak = forged.filter(f => {
+      const st = new Map([['skyhook.shipGoldOff', f], ['skyhook.shipPaint', JSON.stringify(gold(S))]]);
+      const F = load({ storage: st }).SK.Ship;
+      return F.PARTS.some(k => F.current()[k] === F.GOLD);
+    });
+    check('no stored value makes gold without #1', leak.length === 0, JSON.stringify(leak));
+    const broken = forged.filter(f => {
+      const F = load({ storage: new Map([['skyhook.shipGoldOff', f]]) }).SK.Ship;
+      crownIt(F);
+      const c = plain(F.current());
+      const want = f === '["nose"]' ? { ...gold(F), nose: F.DEFAULT } : gold(F);
+      return !same(c, want);
+    });
+    check('an unreadable stored list means a gold ship for the #1, an honest one is obeyed',
+      broken.length === 0, JSON.stringify(broken));
+  }
+  {
+    /* Gold never reaches the account, whatever the #1 does. */
+    const { SK, storage } = load();
+    const S = SK.Ship;
+    crownIt(S);
+    let sent = false;
+    for (const k of S.PARTS) for (const h of [S.GOLD, '#ff2bd6', S.GOLD, '#1a9dff', S.GOLD]) {
+      S.set(k, h);
+      if (JSON.stringify(S.toStored()).includes(S.GOLD) || JSON.stringify([...storage]).includes(S.GOLD)) sent = true;
+    }
+    check('gold is never in the account copy or in storage', !sent);
+  }
+  {
+    /* EVERY MIX READS. Each readable own paint under each of the 16 ways to
+       have gold on or off, judged by the renderer's own colours. */
+    const { SK } = load();
+    const S = SK.Ship;
+    const hexes = S.SWATCHES.map(s => s.hex);
+    let walked = 0, bad = null;
+    for (const nose of hexes) for (const window of hexes) for (const body of hexes) for (const fire of hexes) {
+      const own = { nose, window, body, fire };
+      if (S.readable(own).length) continue;
+      for (let m = 0; m < 16; m++) {
+        const flown = { ...own };
+        S.PARTS.forEach((k, i) => { if (m & (1 << i)) flown[k] = S.GOLD; });
+        walked++;
+        if (!bad && S.readable(flown).length) bad = { own, flown, why: plain(S.readable(flown)) };
+      }
+    }
+    console.log(`      ${walked} gold mixes walked`);
+    check('every gold mix over every readable paint reads', walked > 100000 && bad === null, JSON.stringify(bad));
+  }
+  {
+    /* The same through the tap path, crowned: whatever is tapped, the ship
+       that flies reads and so does the paint waiting underneath. */
+    const { SK } = load();
+    const S = SK.Ship;
+    crownIt(S);
+    const hexes = S.SWATCHES.map(s => s.hex).concat(S.GOLD);
+    let seed = 0xc0de, broke = null, silent = null, ok = 0, no = 0;
+    const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    for (let i = 0; i < 4000 && !broke; i++) {
+      const part = S.PARTS[rnd(4)], hex = hexes[rnd(hexes.length)];
+      const was = S.current()[part], reason = S.why(part, hex);
+      if (S.set(part, hex)) { ok++; if (S.current()[part] !== hex) broke = { part, hex, flown: plain(S.current()) }; }
+      else { no++; if (was !== hex && !reason) silent = { part, hex }; }
+      if (S.readable(S.current()).length || S.readable(S.saved()).length) broke = { part, hex };
+    }
+    check('4000 taps as #1: every accepted colour is the one flown, and everything reads',
+      broke === null && ok > 100 && no > 100, JSON.stringify(broke) + ` ${ok}/${no}`);
+    check('...and every refusal says why', silent === null, JSON.stringify(silent));
+  }
+  {
+    /* The renderer asks every frame. */
+    const { SK } = load();
+    const S = SK.Ship;
+    crownIt(S);
+    S.set('fire', '#a8ff1f');
+    const held = S.current();
+    check('current() hands out one shared object between changes', held === S.current());
+    S.set('fire', '#ff2bd6');
+    check('...and a held one is a snapshot, not a moving target',
+      held.fire === '#a8ff1f' && S.current().fire === '#ff2bd6');
+  }
 }
 
 /* ==========================================================================
