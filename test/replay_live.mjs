@@ -45,6 +45,7 @@ const server = http.createServer((req, res) => {
 
 const scripts = {
   utils: new Function('window', 'document', 'navigator', 'Math', fs.readFileSync(path.join(ROOT, 'js/utils.js'), 'utf8')),
+  urgency: new Function('window', 'document', 'navigator', 'Math', fs.readFileSync(path.join(ROOT, 'js/urgency.js'), 'utf8')),
   game: new Function('window', 'document', 'navigator', 'Math', fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'))
 };
 const SK = loadGame(scripts);

@@ -1,9 +1,10 @@
 /* SKYHOOK - play a recorded run again, without a screen.
  *
- * There is ONE copy of the game's rules: js/utils.js and js/game.js. This file
- * holds none of them. It gives those two scripts just enough of a page to load
- * (no canvas, no sound, no particles), feeds a recorded run through the game's
- * own action() and _tick(), and reads the result off the game.
+ * There is ONE copy of the game's rules: js/utils.js, js/urgency.js and
+ * js/game.js. This file holds none of them. It gives those scripts just enough
+ * of a page to load (no canvas, no sound, no particles), feeds a recorded run
+ * through the game's own action() and _tick(), and reads the result off the
+ * game.
  *
  * Plain JavaScript with no imports, so the same file runs in Node (test/
  * replay.mjs) and in the function that scripts/build-check-run.mjs builds.
@@ -28,8 +29,9 @@ function fakeCanvas() {
   return { width: 0, height: 0, getContext: () => ctx };
 }
 
-/* scripts: { utils, game }, each a function (window, document, navigator,
-   Math) whose body is the text of that script. `maths` is there for the test
+/* scripts: { utils, urgency, game }, each a function (window, document,
+   navigator, Math) whose body is the text of that script. Simulations from before
+   js/urgency.js come without it. `maths` is there for the test
    that proves the simulation does not use the engine's trigonometry. */
 export function loadGame(scripts, maths = Math) {
   const win = {};
@@ -47,7 +49,10 @@ export function loadGame(scripts, maths = Math) {
   SK.Particles = function () {};
   SK.Particles.prototype = { spawn: noop, update: noop, clear: noop, draw: noop };
 
+  if (scripts.urgency) scripts.urgency(win, doc, undefined, maths);
   scripts.game(win, doc, undefined, maths);
+  /* The game runs without that file, by other rules. Here that is an error. */
+  if (SK.URGENCY && SK.URGENCY !== 'off' && !SK.Urgency) throw new Error('js/urgency.js is missing');
   return SK;
 }
 

@@ -121,6 +121,10 @@ function loadGame(root) {
   const rocketPath = path.join(root, 'js/rocket.js');
   if (fs.existsSync(rocketPath)) vm.runInContext(fs.readFileSync(rocketPath, 'utf8'), sandbox);
 
+  /* The rules of js/urgency.js (no drawing). Off unless a run asks for a mode. */
+  const urgencyPath = path.join(root, 'js/urgency.js');
+  if (fs.existsSync(urgencyPath)) vm.runInContext(fs.readFileSync(urgencyPath, 'utf8'), sandbox);
+
   vm.runInContext(gameSrc, sandbox);
 
   /* Read the tuning constants OUT OF the build under test instead of
@@ -161,6 +165,7 @@ const captureFor = (n) => (n && typeof n.captureR === 'number') ? n.captureR : K
 function shouldRelease(g, skill) {
   const p = g.player;
   if (p.mode !== 'orbit' || !p.node) return false;
+  if (skill.waits && g.time < skill.waits(g)) return false;
 
   /* F5 (2026-09-09): PANIC TAPS.
      Every profile here used to fail in exactly one way - by NOT releasing.
@@ -272,8 +277,12 @@ function shouldRelease(g, skill) {
 const CAP_SECONDS = parseFloat(flag('cap', '240'));
 const CHECKPOINTS = [30, 60, 120, 240].filter(t => t <= CAP_SECONDS);
 
-function playOne(SK, skill, seed) {
+/* js/urgency_view.js: the share of DIST_MAX below which the star has exploded. */
+const LAST_PHASE = 0.20;
+
+function playOne(SK, skill, seed, mode = 'off') {
   const g = new SK.Game();
+  g.urgency = mode;
   /* The game ships this hook specifically for us (game.js:546). Without it the
      first run of a sweep - and only the first - plays the tutorial.
      Guarded because --game= is advertised for A/B against another build, and
@@ -282,7 +291,9 @@ function playOne(SK, skill, seed) {
   if (typeof g.skipTutorial === 'function') g.skipTutorial(false);
   g.start(seed);
   let frames = 0;
-  const capFrames = Math.round(60 * CAP_SECONDS);
+  const seen = new Set();
+  let least = g.urg ? g.urg.dist : 0;
+  const capFrames = Math.round(60 * (skill.cap || CAP_SECONDS));
   /* Sample progress while the run is alive, so "score at 60 s" is a real
      observation and not something reconstructed from a truncated total. */
   const at = {};
@@ -291,6 +302,10 @@ function playOne(SK, skill, seed) {
     if (shouldRelease(g, skill)) g.action();
     g.update(1 / 60);
     frames++;
+    if (g.urg) {
+      least = Math.min(least, g.urg.dist);
+      seen.add([0.62, 0.40, LAST_PHASE, -1].findIndex(e => g.urg.dist / SK.Urgency.T.DIST_MAX > e));
+    }
     while (nextCp < CHECKPOINTS.length && frames >= CHECKPOINTS[nextCp] * 60) {
       at[CHECKPOINTS[nextCp]] = { score: g.score, hooks: g.hooks };
       nextCp++;
@@ -304,7 +319,7 @@ function playOne(SK, skill, seed) {
     cause: capped ? 'CAP' : g.cause,
     capped,
     seconds: frames / 60,
-    at
+    at, least, phases: seen.size
   };
 }
 
@@ -455,9 +470,123 @@ const profiles = [
   ['expert',      { mode: 'expert', panic: 0 }]
 ];
 
+function playPaired(skill, seed, i, mode) {
+  setRandom(rng((SEED_BASE ^ 0x51ed270b) + i));
+  const saved = Math.random;
+  Math.random = rng((SEED_BASE ^ 0x9e3779b9) + i);
+  try { return playOne(SK, skill, seed, mode); } finally { Math.random = saved; }
+}
+
 console.log(`build: ${ROOT}`);
 console.log(`constants read from build: MIN_R=${K.MIN_R}  CAPTURE_R=${K.CAPTURE_R}  SPEED=${K.SPEED}  FLIGHT_MAX=${K.FLIGHT_MAX === null ? 'absent' : K.FLIGHT_MAX}`);
 console.log(PAIRED ? `paired seeding: base ${SEED_BASE} (run i faces the same world in every profile/build)` : 'seeding: random (use --seed=N for a paired A/B)');
+
+if (has('urgency') || flag('urgency', '')) { compareUrgency(); process.exit(0); }
+
+/* ---------------------------------------------------------------------------
+ * --urgency  -  the modes of js/urgency.js side by side, on the same worlds
+ * with the same player coins. `--urgency=orbit` compares that one with off;
+ * `--set=GRACE:5,FALL:4` tries other numbers.
+ *
+ * Five more players, because none of the profiles above ever stays:
+ *   hesitant  looks around before every shot, then plays like casual. How long
+ *             is a GUESS, not a measurement: log-normal, median 1.2 s and
+ *             sigma 1, doubled on the first three bodies. That puts about 2 in
+ *             100 looks over 10 s (5 in 100 for a new player). It sees the
+ *             warning, and stops looking 0.8 s after the orbit starts to sink
+ *             or the star reaches its last phase, whichever comes first.
+ *   unaware   the same player, who never notices either warning. We expect
+ *             real players to lie between these two; nobody has measured it.
+ *   sitter    stays 5.5 s on every body, just short of the sinking orbit
+ *   camper    stays 15 s on every body, whatever happens
+ *   idle      never taps
+ * ------------------------------------------------------------------------- */
+function warned(u) {
+  return u.sinking || (u.star && u.dist <= LAST_PHASE * SK.Urgency.T.DIST_MAX);
+}
+function waiter(pick, notices) {
+  let hooks = -1, node = null, until = 0;
+  return (g) => {
+    if (g.hooks !== hooks || g.player.node !== node) {
+      hooks = g.hooks; node = g.player.node;
+      until = g.time + pick(g);
+    }
+    if (notices && g.urg && warned(g.urg)) until = Math.min(until, g.time + 0.8);
+    return until;
+  };
+}
+function normal() {
+  return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+}
+
+function compareUrgency() {
+  if (!PAIRED) throw new Error('--urgency needs --seed=N: the modes are only comparable on the same worlds');
+  const T = SK.Urgency.T;
+  for (const kv of flag('set', '').split(',').filter(Boolean)) {
+    const [k, v] = kv.split(':');
+    if (!(k in T)) throw new Error('--set: no such number ' + k);
+    T[k] = parseFloat(v);
+  }
+  const looks = [];
+  const look = (g) => {
+    const s = 1.2 * Math.exp(normal()) * (g.hooks < 3 ? 2 : 1);
+    looks.push([g.hooks < 3, s]);
+    return s;
+  };
+  const casual = profiles[1][1];
+  const people = [
+    ...profiles.map(([label, skill]) => [label, () => skill]),
+    ['hesitant', () => ({ ...casual, waits: waiter(look, true) })],
+    ['unaware', () => ({ ...casual, waits: waiter(look, false) })],
+    ['sitter', () => ({ ...casual, cap: 1200, waits: waiter(() => 5.5) })],
+    ['camper', () => ({ ...casual, cap: 1200, waits: waiter(() => 15) })],
+    ['idle', () => ({ ...casual, waits: () => Infinity })]
+  ].filter(([label]) => !flag('only', '') || flag('only', '').split(',').includes(label));
+
+  const all = flag('urgency', '') || 'all';
+  const every = ['off', 'star-show', 'star', 'orbit', 'both'];
+  const modes = all === 'all' ? every : ['off', ...all.split(',').filter(m => m !== 'off')];
+  for (const m of modes) if (!every.includes(m)) throw new Error('--urgency: no such version ' + m);
+  console.log(`urgency: ${N} runs per cell, ${JSON.stringify(T)}`);
+  console.log('median life is Kaplan-Meier; "new" = share of runs the new rule ended; "phases" = median run\n');
+  console.log('player       mode        life s    score  score/min   new %   phases   deaths');
+  const table = {};
+  for (const [label, make] of people) {
+    for (const mode of modes) {
+      const runs = [];
+      for (let i = 0; i < (label === 'idle' ? Math.min(N, 20) : N); i++) {
+        runs.push(playPaired(make(), (SEED_BASE + i * 2654435761) >>> 0, i, mode));
+      }
+      const exposure = runs.reduce((a, r) => a + r.seconds, 0) / 60;
+      const life = kmMedian(kaplanMeier(runs));
+      const causes = {};
+      for (const r of runs) causes[r.cause] = (causes[r.cause] || 0) + 1;
+      const row = {
+        life, score: stats(runs.map(r => r.score)).median,
+        rate: runs.reduce((a, r) => a + r.score, 0) / exposure,
+        fresh: ((causes.sank || 0) + (causes.nova || 0)) / runs.length * 100,
+        phases: stats(runs.map(r => r.phases)).median,
+        first: Math.min(...runs.filter(r => r.cause === 'sank' || r.cause === 'nova').map(r => r.seconds)),
+        causes
+      };
+      (table[label] ||= {})[mode] = row;
+      console.log(label.padEnd(13) + mode.padEnd(10)
+        + (life === null ? 'capped' : life.toFixed(1)).padStart(8) + String(row.score).padStart(9)
+        + row.rate.toFixed(0).padStart(11) + row.fresh.toFixed(1).padStart(8)
+        + (mode === 'off' || mode === 'orbit' ? '-' : String(row.phases)).padStart(9) + '   '
+        + Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / runs.length * 100)}%`).join(' '));
+    }
+    console.log('');
+  }
+  if (looks.length) {
+    const over = (early, s) => {
+      const of = looks.filter(l => l[0] === early);
+      return (of.filter(l => l[1] > s).length / of.length * 100).toFixed(1);
+    };
+    console.log(`hesitant looks over 10 s: ${over(true, 10)}% on the first three bodies, ${over(false, 10)}% later; over 6 s later: ${over(false, 6)}%`);
+  }
+  if (has('json')) console.log('JSON ' + JSON.stringify(table));
+}
 
 const out = {};
 for (const [label, skill] of profiles) {
@@ -467,12 +596,10 @@ for (const [label, skill] of profiles) {
     if (PAIRED) {
       seed = (SEED_BASE + i * 2654435761) >>> 0;
       /* Determinism has to cover the synthetic player's own coin flips and the
-         game's cosmetic Math.random calls, not just the world seed. */
-      const r = rng((SEED_BASE ^ 0x9e3779b9) + i);
-      setRandom(r);
-      const saved = Math.random;
-      Math.random = r;
-      try { runs.push(playOne(SK, skill, seed)); } finally { Math.random = saved; }
+         game's cosmetic Math.random calls, not just the world seed. The two
+         have their own streams, so a change that only adds a spark cannot
+         change what the player does. */
+      runs.push(playPaired(skill, seed, i));
       continue;
     }
     runs.push(playOne(SK, skill, seed));

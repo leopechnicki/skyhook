@@ -6,8 +6,10 @@ A run in SKYHOOK is decided by its seed, by whether it began in the tutorial,
 and by the ticks at which the player let go. `Game.replay()` in `js/game.js`
 returns exactly that, and `replay.mjs` here plays it again without a screen.
 
-There is one copy of the rules. `replay.mjs` loads `js/utils.js` and
-`js/game.js`, the files the page loads, and holds no rule of its own.
+There is one copy of the rules. `replay.mjs` loads `js/utils.js`,
+`js/urgency.js` and `js/game.js`, and holds no rule of its own. The page does
+not load `js/urgency.js` while `SK.URGENCY` is `'off'`: without it and with it
+switched off, every run is the same.
 
 | file | |
 |---|---|
@@ -55,10 +57,16 @@ miss, and hours of play, but not every line: think, do not only run the test.
 2. Record new runs: `npx playwright install firefox webkit`, then
    `node test/replay_live.mjs --record`.
 3. In `sims.json`, name the last commit that had the old one, as
-   `"1": "<commit>"`. The build takes its `js/utils.js` and `js/game.js` from
-   git, so runs from pages and apps that are still on it can be checked. Keep a
-   line for as long as such runs may come in.
+   `"1": "<commit>"`. The build takes its `js/utils.js`, `js/game.js` and,
+   where there is one, `js/urgency.js` from git, so runs from pages and apps
+   that are still on it can be checked. Keep a line for as long as such runs
+   may come in.
 4. Deploy the function before the game. A run that comes too early for it gets
    the state `unknown_sim` and is checked by the first function that knows it.
 
 A change to drawing, sound, particles, menus or text is not one.
+
+`js/urgency.js` is a prototype and off, so it is not one either, yet. Another
+value of `SK.URGENCY` is: then do the four steps, load the file in
+`index.html`, and add the new ends `sank` and `nova` to the list in
+`test/replay.mjs`. A run in any other mode than `SK.URGENCY` has no recording.

@@ -114,6 +114,18 @@
       this._tone('square', 300, 300, t, 0.003, 0.055, 0.13);
     },
 
+    /* The orbit starts to sink: one falling note, nothing like the beep. */
+    sink: function () {
+      if (!this.ready || this.muted) return;
+      this._tone('triangle', 392, 262, this.ctx.currentTime, 0.01, 0.17, 0.30);
+    },
+
+    /* Air against the hull, brighter and louder on the way down (q: 0 to 1). */
+    scorch: function (q) {
+      if (!this.ready || this.muted) return;
+      this._noise(this.ctx.currentTime, 0.22, 0.05 + 0.10 * q, 500 + 1700 * q, 0.8);
+    },
+
     snap: function () {
       if (!this.ready || this.muted) return;
       var t = this.ctx.currentTime;

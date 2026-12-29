@@ -31,7 +31,7 @@ export function browserOf(agent) {
   return name + (apple || /Android|Mobile/.test(a) ? ' phone' : '');
 }
 
-/* games: { <sim>: { utils, game } }, the scripts of every simulation this
+/* games: { <sim>: { utils, urgency, game } }, the scripts of every simulation this
    build knows. env: name -> value. background: runs a promise after the
    answer has gone out, where the platform can do that. */
 export function makeHandler({ games, build, env, fetch, background }) {

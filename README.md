@@ -179,24 +179,27 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `css/style.css` | 1005 | Layout only (all game visuals are canvas-drawn) |
 | `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
 | `js/utils.js` | 264 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
-| `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
+| `js/audio.js` | 171 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
 | `js/rocket.js` | 599 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
-| `js/game.js` | 2422 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
+| `js/game.js` | 2473 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
 | `js/main.js` | 240 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
 | `js/online.js` | 1969 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
 | `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
 | `js/ui_ship.js` | 726 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
+| `js/urgency.js` | 139 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
+| `js/urgency_view.js` | 614 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
+| `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 1789 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `supabase/functions/check-run/` | - | Plays a saved run again on the game's own code and writes down the result; its README has the build and deploy steps |
 | `scripts/build-check-run.mjs` | 72 | Builds that function into the one file that is deployed |
 | `test/smoke.mjs` | 413 | Playwright end-to-end smoke test |
-| `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
+| `test/balance.mjs` | 699 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
-| `test/replay_live.mjs` | 156 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
+| `test/replay_live.mjs` | 157 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
 | `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
 | `test/online.mjs` | 2137 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 2060 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
@@ -212,6 +215,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
+| `test/urgency.mjs` | 288 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
+| `test/urgency_lab.mjs` | 283 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 174 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
@@ -245,6 +250,34 @@ faster and stronger statement than re-running the balance sweep.
 `test/smoke.mjs` spins up a local HTTP server, boots the game in a real browser (Google Chrome if installed, otherwise Playwright's bundled Chromium), runs an in-page bot that plays through the real input path, and verifies the full lifecycle: title screen, gameplay (hooks, scoring, combos), game over, restart, localStorage persistence, mute toggle, keyboard (SPACE starts a run and fires the thruster, M mutes), ad slot hidden and ad-code-free, mobile viewport, `file://` protocol, and a clean console. It writes screenshots to `test/screenshots/` (git-ignored).
 
 `test/balance.mjs` loads the real game logic into a DOM stub and simulates hundreds of runs at fixed 60 Hz across four synthetic skill profiles, then prints score distributions, death causes, and run lengths. It is a reporting tool, not a pass/fail gate.
+
+## Prototype: a reason to leave (local test)
+
+On an ordinary body an orbit is safe forever. `urgency-lab.html` tries two ways to
+change that, alone and together. The game itself does not load them: with
+`js/urgency.js` missing or switched off, `js/game.js` runs the same tick for tick.
+Both scripts stand in `js/`, and every package takes that whole folder: after a
+merge the site, the Android app and the itch.io upload would carry them unused.
+
+- **Star.** A dying star stands below the screen. Staying lets it come closer,
+  every new height pushes it back, and the distance decides which stage of the
+  explosion you see: a swelling supergiant, the core collapse, the first light of
+  the shock, the torn-off layers.
+- **Orbit.** After 10 s on a body (6 s once three hooks are made) drag pulls the
+  ring inwards for 4.5 s. One release at any moment stops it.
+
+An older version had a line that always rose and a flight timer. Both could end a
+run that was going well, so they were removed. These rules keep that lesson: only
+staying presses, flight is never timed, the tutorial is exempt, and the end is
+visible for seconds before it comes.
+
+```
+npm start                                       # then open /urgency-lab.html, keys 1 to 4 switch
+npm run test:urgency                            # the rules
+npm run test:urgency-lab                        # the page
+node test/balance.mjs 500 --seed=4242 --urgency # every player in every version, on the same worlds
+node test/perf.mjs --urgency=both               # frame time of one version
+```
 
 ## Browser support
 

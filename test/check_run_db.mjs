@@ -62,7 +62,7 @@ const SHIM = `
 /* ------------------------------------------------------------- the players */
 
 const script = f => new Function('window', 'document', 'navigator', 'Math', text(f));
-const SK = loadGame({ utils: script('js/utils.js'), game: script('js/game.js') });
+const SK = loadGame({ utils: script('js/utils.js'), urgency: script('js/urgency.js'), game: script('js/game.js') });
 
 /* A run on that seed as the client would send it: at least `min` and at most
    `most` hooks, and not the run `unlike`. Players are tried on the same seed
@@ -662,7 +662,7 @@ for (const on of [false, true]) {
   await p.call(ids[0]);
   check('...and it does not come back to the same function', (await p.state(wait.id)).state === 'unknown_sim');
   /* The real build with that version added; here it plays like this one. */
-  const both = BUILT.text.replace(/^const GAMES = \{/m, 'const GAMES = {}; { const g = {').replace(/^\};$/m, '}; GAMES[1] = g[1]; GAMES[2] = { utils: g[1].utils, game: (w, d, n, m) => { g[1].game(w, d, n, m); w.SK.SIM = 2; } }; }');
+  const both = BUILT.text.replace(/^const GAMES = \{/m, 'const GAMES = {}; { const g = {').replace(/^\};$/m, '}; GAMES[1] = g[1]; GAMES[2] = { ...g[1], game: (w, d, n, m) => { g[1].game(w, d, n, m); w.SK.SIM = 2; } }; }');
   p.deploy(both);
   await p.call(ids[0]);
   check('...the first function that has it settles it', (await p.state(wait.id)).state === 'clear' && (await p.row(wait.id)).flagged === false, JSON.stringify(await p.state(wait.id)) + (p.lastError || ''));

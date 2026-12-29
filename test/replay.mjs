@@ -31,7 +31,7 @@ function check(name, ok, detail = '') {
 }
 
 const script = f => new Function('window', 'document', 'navigator', 'Math', text(f));
-const scripts = { utils: script('js/utils.js'), game: script('js/game.js') };
+const scripts = { utils: script('js/utils.js'), urgency: script('js/urgency.js'), game: script('js/game.js') };
 const SK = loadGame(scripts);
 const gameFor = sim => (sim === SK.SIM ? SK : null);
 const result = row => checkRun(gameFor, row).result;
