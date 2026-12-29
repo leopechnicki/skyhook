@@ -36,7 +36,7 @@ until a player opens the leaderboard panel.
 3. Paste it into the editor and click **Run** (bottom right).
 4. You should see **Success. No rows returned**. That is the correct answer.
 
-This one file creates both tables, the security rules, the rate limit, and the
+This one file creates the tables, the security rules, the rate limit, and the
 public board. It is safe to run again later - running it twice changes nothing.
 
 ## Step 3 - Sign-in: providers, and where links come back to
@@ -195,6 +195,19 @@ never edited or deleted, by anyone using the public key.
 **Somebody submitted a score that is possible, but a bot played it.** That is a
 different problem, and the checks above cannot see it: a bot that really plays
 the game submits a real run. See *Bot review* below.
+
+## Run check
+
+A run carries its seed and the moments at which the player let go. The function
+`check-run` plays it again and writes the result into `public.run_checks`. How
+to build and deploy it: `supabase/functions/check-run/README.md`. The board
+works without it; the runs then stay `pending` until it is there.
+
+```sql
+select state, count(*) from public.run_checks group by state order by 2 desc;
+```
+
+The states are explained in `supabase/schema.sql`, section 3d.
 
 ## Bot review
 

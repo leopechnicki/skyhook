@@ -181,30 +181,33 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/game.js` | 2422 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
 | `js/main.js` | 202 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
-| `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
-| `js/ui_online.js` | 975 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
+| `js/online.js` | 1960 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
+| `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
 | `js/ui_ship.js` | 574 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
-| `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
-| `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
+| `supabase/schema.sql` | 1777 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
+| `supabase/functions/check-run/` | - | Plays a saved run again on the game's own code and writes down the result; its README has the build and deploy steps |
+| `scripts/build-check-run.mjs` | 72 | Builds that function into the one file that is deployed |
+| `test/smoke.mjs` | 413 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
 | `test/replay_live.mjs` | 156 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
 | `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
-| `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
-| `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
+| `test/online.mjs` | 2116 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
+| `test/leaderboard_ui.mjs` | 2060 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
-| `test/moderation_db.mjs` | 290 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
-| `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
+| `test/moderation_db.mjs` | 292 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
+| `test/access_db.mjs` | 185 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
+| `test/check_run_db.mjs` | 710 | The run check end to end: the schema on the same in-process Postgres and the built function talking to it |
 | `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
-| `test/ship_ui.mjs` | 193 | The customiser panel in a real browser |
+| `test/ship_ui.mjs` | 225 | The customiser panel in a real browser |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
-| `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
-| `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
+| `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
+| `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
+| `test/stub_backend.mjs` | 163 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
 Runtime dependencies: none. The dev dependencies are Playwright (browser tests) and PGlite (the moderation test's in-process Postgres).

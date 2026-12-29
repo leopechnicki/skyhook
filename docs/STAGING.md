@@ -64,6 +64,14 @@ mean the leaderboard could never be tested end to end.
 | Change username / password | Yes - against a staging profile |
 | **Write a score** | **Yes - to staging's board** |
 
+### The run check
+
+`supabase/functions/check-run` is deployed to staging's project by hand, like
+the schema (see its README). Without it a run is saved and shown as ever, and
+stays `pending` in `public.run_checks`; the next call after it is deployed
+picks the run up. A change to `js/game.js` or `js/utils.js` that alters the
+simulation needs the function built from the same branch.
+
 ### The half that is not in this repo
 
 Applying `supabase/schema.sql` gives staging the right tables, policies and

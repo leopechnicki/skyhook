@@ -78,6 +78,9 @@ async function main() {
 
   try {
     const ctx = await browser.newContext({ viewport: { width: 420, height: 900 } });
+    /* These pages carry the real js/config.js. Seeds are not what is tested
+       here, and a test has no business asking the live project for them. */
+    await ctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

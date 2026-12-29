@@ -9,6 +9,32 @@ returns exactly that, and `replay.mjs` here plays it again without a screen.
 There is one copy of the rules. `replay.mjs` loads `js/utils.js` and
 `js/game.js`, the files the page loads, and holds no rule of its own.
 
+| file | |
+|---|---|
+| `replay.mjs` | plays a recorded run on the game's own code |
+| `handler.mjs` | the web service: takes open runs from the database, plays them, writes down the result |
+| `sims.json` | older simulations and the commit each one was in |
+
+The database half is section 3d of `supabase/schema.sql`: the seeds, the table
+`run_checks` with one state per run (listed there), and the two functions this
+one may call. `test/check_run_db.mjs` runs both halves together.
+
+## Build and deploy
+
+`node scripts/build-check-run.mjs` writes `dist/check-run/index.ts`, one file
+without imports. Commit first: the build number names the commit.
+
+Apply `supabase/schema.sql` before the function, and the function before a
+game that needs it. In the Supabase dashboard: **Edge Functions**, the function
+`check-run`, tab **Code**, paste the file, **Deploy**. **Verify JWT** is off:
+the caller only names a run and learns nothing about it. It needs no secret of
+its own; the project's keys are in its environment.
+
+To see that it works, look at the newest checks and their build:
+
+    select score_id, state, build, browser, settled_at
+      from public.run_checks order by score_id desc limit 20;
+
 ## Why the game has its own sine
 
 `Math.sin`, `cos`, `atan2`, `pow` and `hypot` may differ in the last bit from
@@ -28,5 +54,11 @@ miss, and hours of play, but not every line: think, do not only run the test.
 1. Raise `SK.SIM` in `js/game.js`.
 2. Record new runs: `npx playwright install firefox webkit`, then
    `node test/replay_live.mjs --record`.
+3. In `sims.json`, name the last commit that had the old one, as
+   `"1": "<commit>"`. The build takes its `js/utils.js` and `js/game.js` from
+   git, so runs from pages and apps that are still on it can be checked. Keep a
+   line for as long as such runs may come in.
+4. Deploy the function before the game. A run that comes too early for it gets
+   the state `unknown_sim` and is checked by the first function that knows it.
 
 A change to drawing, sound, particles, menus or text is not one.

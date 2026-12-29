@@ -195,6 +195,9 @@ function check(name, ok, detail) {
 
 async function newPage(browser, server) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    /* These pages carry the real js/config.js. Seeds are not what is tested
+       here, and a test has no business asking the live project for them. */
+    await ctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
   const page = await ctx.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
   await page.waitForFunction('!!window.SK && !!window.SK.Celestial', null, { timeout: 8000 });

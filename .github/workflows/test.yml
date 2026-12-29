@@ -121,6 +121,13 @@ jobs:
       - name: Self-service account deletion on Postgres
         run: node test/account_delete_db.mjs
 
+      # The run check, both halves of it: the schema on the same Postgres and
+      # the function as it is deployed, built here from js/game.js. Every state
+      # a run can end in, that nothing which breaks costs a player a run, and
+      # what each role may call.
+      - name: Run check (schema and function together)
+        run: node test/check_run_db.mjs
+
       # The one canonical origin, both halves of it. index.html has to DECLARE
       # https://skyhookplay.com rather than have nginx correct it on the way
       # out, and pages/ has to redirect the retired GitHub Pages URL there

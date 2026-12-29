@@ -160,7 +160,7 @@ form requires.
 | Personal info | **Email address** | Yes | No | No | **Optional** (only if the player creates an account) | Account management |
 | Personal info | **User IDs** (the public username and the account id Supabase Auth assigns) | Yes | No | No | Optional | App functionality, Account management |
 | App activity | **Other user-generated content** (the username the player types, shown on the public leaderboard) | Yes | No | No | Optional | App functionality |
-| App activity | **Other actions** (each finished run: score, hooks, altitude, duration; the count and timing of releases used for bot detection; the four ship colours) | Yes | No | No | Optional | App functionality, Fraud prevention, security and compliance |
+| App activity | **Other actions** (each finished run: score, hooks, altitude, duration; the count and timing of releases used for bot detection and to check the score; the seeds given to the account; the kind of browser, e.g. Chromium on a phone; the four ship colours) | Yes | No | No | Optional | App functionality, Fraud prevention, security and compliance |
 
 Everything else - **Location, Financial info, Health and fitness, Messages,
 Photos and videos, Audio, Files and docs, Calendar, Contacts, App info and

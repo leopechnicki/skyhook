@@ -210,6 +210,9 @@ async function main() {
       isMobile: true,
       hasTouch: true
     });
+    /* These pages carry the real js/config.js. Seeds are not what is tested
+       here, and a test has no business asking the live project for them. */
+    await ctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
     const page = await ctx.newPage();
     const cdp = await ctx.newCDPSession(page);
     if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });

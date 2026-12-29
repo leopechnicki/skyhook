@@ -57,7 +57,7 @@ const CONFIG = {
    is still exercised deliberately, in the sub-path case further down - it stays
    on Supabase's redirect allow-list while old links are being retired, and it is
    the shape that proves redirect_to carries a sub-path rather than an origin. */
-function makeSandbox({ href = 'https://skyhookplay.com/', search = '', hash = '' } = {}) {
+function makeSandbox({ href = 'https://skyhookplay.com/', search = '', hash = '', time = null, hurry = 1 } = {}) {
   const _u = new URL(href);
   const storage = new Map();
   const calls = [];
@@ -89,13 +89,17 @@ function makeSandbox({ href = 'https://skyhookplay.com/', search = '', hash = ''
     };
     calls.push(entry);
     const out = router(entry);
+    if (out && out.never) return new Promise(() => {});
     if (out && out.networkError) return Promise.reject(new Error('Failed to fetch'));
     return Promise.resolve(response(out.status ?? 200, out.body ?? null));
   };
 
+  /* `time` is a clock the test sets, `hurry` how much faster timers run. */
+  const waited = [];
   const sandbox = {
-    Math, Date, JSON, console, Promise, Error, Uint8Array, TextEncoder,
-    setTimeout, clearTimeout, AbortController,
+    Math, JSON, console, Promise, Error, Uint8Array, TextEncoder,
+    Date: time ? class extends Date { static now() { return time.now; } } : Date,
+    setTimeout: (fn, ms) => { waited.push(ms); return setTimeout(fn, ms / hurry); }, clearTimeout, AbortController,
     crypto: webcrypto,
     btoa: s => Buffer.from(s, 'binary').toString('base64'),
     localStorage,
@@ -128,6 +132,8 @@ function makeSandbox({ href = 'https://skyhookplay.com/', search = '', hash = ''
     calls,
     storage,
     route: fn => { router = fn; },
+    router: () => router,
+    waited,
     assigned: () => assigned,
     replaced,
     location: sandbox.location
@@ -898,8 +904,11 @@ const WRONG = 'the-one-somebody-else-guessed';
     norm.includes("username ~ '^[a-za-z0-9_]{3,16}$'"));
   check('usernames are unique case-insensitively',
     norm.includes('create unique index if not exists profiles_username_lower_key'));
-  check('the schema never mentions the service_role key',
-    !norm.includes('service_role'));
+  /* The two functions check-run may call, and nothing else, by name. */
+  check('the service role is named only to grant it the two run-check functions',
+    norm.split('service_role').length - 1 === 2 &&
+    norm.includes('grant execute on function public.run_check_take(bigint, integer[], integer) to service_role;') &&
+    norm.includes('grant execute on function public.run_check_record(bigint, text, jsonb, text, text) to service_role;'));
 
   /* ---- the rename, which is the one UPDATE this schema allows ----
      A rename needs BOTH halves and the project shipped with neither: no
@@ -1769,7 +1778,7 @@ const WRONG = 'the-one-somebody-else-guessed';
     JSON.stringify(post.body.telemetry));
   check('telemetry offsets arrive intact', JSON.stringify(post.body.telemetry.off) === '[-3,0,2,5,-1]');
   check('the submission asks the server whether it held the run',
-    post.url.includes('select=flagged') && post.headers.Prefer === 'return=representation', post.url);
+    post.url.includes('select=id,flagged') && post.headers.Prefer === 'return=representation', post.url);
   check('an unheld run reports submitted, not flagged', out.submitted === true && out.flagged === false);
 
   const big = Object.assign({}, runT, { telemetry: Object.assign({}, TEL, { off: new Array(5000).fill(0) }) });
@@ -1843,9 +1852,9 @@ const WRONG = 'the-one-somebody-else-guessed';
   check('SQL sample floor and ratio match the client',
     norm.includes('graded >= ' + RV.minGraded + ' and core >= ' + RV.ratio + ' * graded'));
   check('SQL completeness rule matches the client',
-    norm.includes('listed < ' + RV.listed + ' * least(400, new.hooks - 1) - ' + RV.slack));
+    norm.includes('listed < ' + RV.listed + ' * least(400, p_hooks - 1) - ' + RV.slack));
   check('SQL mismatch rule matches the client',
-    norm.includes('new.hooks > n_rel + n_force + 1 or n_rel > n_in'));
+    norm.includes('p_hooks > n_rel + n_force + 1 or n_rel > n_in'));
   check('the review runs as a BEFORE INSERT trigger on scores',
     /create trigger scores_review_trg before insert on public\.scores/.test(norm));
   check('the trigger, not the client, decides flagged',
@@ -1861,6 +1870,244 @@ const WRONG = 'the-one-somebody-else-guessed';
       (norm.match(/where user_id = coalesce\(auth\.uid\(\), new\.user_id\)/g) || []).length === 2);
   check('flagging never deletes: still no delete policy and no delete statement on scores',
     !/create policy[^;]*for delete[^;]*on public\.scores/.test(norm) && !/delete from public\.scores/.test(norm));
+}
+
+/* ==========================================================================
+ * 17. Seeds, recorded runs, and the check that follows a saved run.
+ * ========================================================================
+ * test/check_run_db.mjs covers the server half. Here: what the client keeps on
+ * the device, what it puts on the wire, and that nothing of it can cost a
+ * player a run or make them wait. */
+{
+  const DAY = 86400000;
+  const START = 20000 * DAY + 5 * 3600000;                   // day 20000, 05:00
+  const REPLAY = { v: 1, sim: 1, t: 'u.7', s: 123456, tut: 0, n: 5000, r: [300, 400, 500], extra: 'must not ship' };
+  const RUN = { score: 2400, hooks: 30, altitude: 800, durationMs: 50000, replay: REPLAY };
+  const runOf = (score, owner) => Object.assign({}, RUN, { score, owner });
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+
+  /* A backend with accounts, seeds, scores and checks. `b` says what it does. */
+  function world(opt = {}) {
+    const time = { now: START };
+    const s = makeSandbox({ time, hurry: 200 });             // 1 s passes in 5 ms
+    const b = Object.assign({ next: {}, id: 100, held: false, released: true, answer: 'done', seeds: true }, opt);
+    s.route(call => {
+      const token = String(call.headers.Authorization || '').replace('Bearer ', '');
+      if (b.offline) return { networkError: true };
+      if (call.url.includes('grant_type=password')) {
+        const id = call.body.email.split('@')[0];
+        return { status: 200, body: { access_token: 'jwt-' + id, refresh_token: 'r-' + id, expires_in: 9e9, user: { id, email: call.body.email } } };
+      }
+      if (call.url.includes('/rest/v1/profiles')) return { status: 200, body: [{ username: 'leo' }] };
+      if (call.url.includes('/rpc/run_seeds')) {
+        if (!b.seeds) return { status: 404, body: { message: 'no such function' } };
+        const n = call.body.p_count, who = token.startsWith('jwt-') ? token : '';
+        const day = Math.floor(time.now / DAY);
+        return { status: 200, body: Array.from({ length: n }, (_, i) => {
+          if (!who) { const k = (call.body.p_from + i) % 256; return { ticket: `g.${day}.${k}`, seed: day * 1000 + k }; }
+          b.next[who] = (b.next[who] || 0) + 1;
+          return { ticket: 'u.' + b.next[who], seed: b.next[who] };
+        }) };
+      }
+      if (call.url.includes('/rpc/delete_my_account')) return { status: 200, body: true };
+      if (call.url.includes('/functions/v1/check-run')) return b.answer === 404 ? { status: 404, body: null } : { status: 200, body: { answer: b.answer } };
+      if (call.url.includes('/rest/v1/scores') && call.method === 'GET') return { status: 200, body: [{ flagged: !b.released }] };
+      if (call.url.includes('/rest/v1/scores')) return { status: 201, body: [{ id: ++b.id, flagged: b.held }] };
+      if (call.url.includes('/logout')) return { status: 204, body: null };
+      return { status: 404, body: { message: 'unexpected' } };
+    });
+    s.Online.configure(Object.assign({}, CONFIG, opt.config));
+    const of = part => s.calls.filter(c => c.url.includes(part));
+    return Object.assign(s, { b, time, of,
+      signIn: async id => { await s.Online.signIn(id + '@example.com', 'hunter2hunter2'); await s.Online.loadSeeds(); await wait(); },
+      posts: () => of('/rest/v1/scores').filter(c => c.method === 'POST'),
+      stored: key => JSON.parse(s.storage.get(key) || 'null') });
+  }
+
+  /* ---- A. seeds ---- */
+  {
+    const w = world();
+    check('nothing on the device yet: the game makes up its own seed, and is not kept waiting', w.Online.drawSeed() === null);
+    await wait();
+    const first = w.Online.drawSeed();
+    check('the next run gets one from the list', !!first && /^g\.20000\.\d+$/.test(first.ticket) && first.seed === 20000000 + Number(first.ticket.split('.')[2]) && first.owner === undefined,
+      JSON.stringify(first));
+    check('a guest asks without an account', w.of('/rpc/run_seeds').every(c => c.headers.Authorization === undefined || !c.headers.Authorization.includes('jwt')));
+
+    const seen = [first.ticket];
+    for (let i = 0; i < 400; i++) { const g = w.Online.drawSeed(); if (g) seen.push(g.ticket); await wait(1); }
+    check("a guest plays the day's whole list and never one entry twice", seen.length === 256 && new Set(seen).size === 256, seen.length + ' runs');
+    const asked = w.of('/rpc/run_seeds').length;
+    w.Online.drawSeed(); await wait();
+    check('...then does not ask again that day', w.of('/rpc/run_seeds').length === asked);
+    w.time.now += DAY;
+    w.Online.drawSeed(); await wait();
+    check('...and does the next day', /^g\.20001\./.test((w.Online.drawSeed() || {}).ticket), String(w.of('/rpc/run_seeds').length - asked));
+
+    const starts = new Set();
+    for (let i = 0; i < 12; i++) { const x = world(); await x.Online.loadSeeds(); starts.add(x.of('/rpc/run_seeds')[0].body.p_from); }
+    check('devices begin at different places in the list', starts.size > 4, [...starts].join(' '));
+  }
+  {
+    const w = world();
+    await w.Online.loadSeeds();
+    w.time.now += 28 * DAY;
+    check('a seed may wait four weeks on a phone that is offline', !!w.Online.drawSeed());
+    w.time.now += 3 * DAY; w.b.offline = true;
+    check('...not longer than the server takes it', w.Online.drawSeed() === null);
+  }
+  {
+    const w = world();
+    await w.Online.loadSeeds();
+    await w.signIn('ann');
+    const a = w.Online.drawSeed();
+    check('an account gets its own seeds, asked for in its name', a.ticket === 'u.1' && a.owner === 'ann' &&
+      w.of('/rpc/run_seeds').some(c => c.headers.Authorization === 'Bearer jwt-ann'), JSON.stringify(a));
+    await w.Online.signOut();
+    check('signed out: a guest seed again, not the account\'s', /^g\./.test(w.Online.drawSeed().ticket));
+    await w.signIn('bob');
+    check('another account: its own list', w.Online.drawSeed().owner === 'bob');
+    await w.Online.signOut(); await w.signIn('ann');
+    check('the first account goes on where it was', w.Online.drawSeed().ticket === 'u.2');
+    w.b.offline = true;
+    let n = 0, g = null; while ((g = w.Online.drawSeed()) && g.owner) n++;
+    check('its own used up without a network: a guest seed, then none', n > 3 && /^g\./.test(g.ticket) && (() => { while (w.Online.drawSeed()); return true; })() && w.Online.drawSeed() === null);
+    for (const id of ['c', 'd', 'e', 'f', 'g']) { w.b.offline = false; w.time.now += 60000; await w.Online.signOut(); await w.signIn(id); w.Online.drawSeed(); await wait(); }
+    const kept = Object.keys(w.stored('skyhook.seeds')).filter(k => k !== 'guest');
+    check('at most five accounts have seeds on one device, the latest ones', kept.length === 5 && kept.includes('g') && !kept.includes('ann'), kept.join());
+  }
+  {
+    const w = world({ seeds: false });
+    for (let i = 0; i < 5; i++) { w.Online.drawSeed(); await wait(2); }
+    check('a server that has none is asked once in thirty seconds', w.of('/rpc/run_seeds').length === 1);
+    w.time.now += 31000; w.Online.drawSeed(); await wait(2);
+    check('...and once more after them', w.of('/rpc/run_seeds').length === 2);
+    const bad = world();
+    bad.route(() => ({ status: 200, body: [null, {}, { ticket: 'u.1' }, { ticket: 'u.2', seed: -1 }, { ticket: 'u.3', seed: 1.5 }, { ticket: 'u.4', seed: 4294967296 }, { ticket: '', seed: 4 }] }));
+    await bad.Online.loadSeeds();
+    check('an answer that is no seed is not kept', bad.Online.drawSeed() === null);
+    const r = world({ config: { readOnlyScores: true } });
+    r.storage.set('skyhook.runChecks', '[5]');
+    r.Online.drawSeed(); await r.Online.loadSeeds(); await r.Online.recheck();
+    check('a build that saves nothing asks for nothing', r.calls.length === 0);
+    const o = makeSandbox(); o.Online.configure(undefined);
+    o.Online.drawSeed(); await o.Online.loadSeeds(); await o.Online.recheck();
+    check('neither does a build without a backend', o.calls.length === 0);
+  }
+
+  /* ---- B. the recorded run on the wire and on the device ---- */
+  {
+    const w = world(); await w.signIn('ann');
+    await w.Online.submitRun(RUN);
+    check('the recording is sent as `replay`, with exactly the fields the server reads',
+      JSON.stringify(w.posts()[0].body.replay) === '{"v":1,"sim":1,"t":"u.7","s":123456,"tut":0,"n":5000,"r":[300,400,500]}', JSON.stringify(w.posts()[0].body.replay));
+    const odd = { 'none': undefined, 'text': 'x', 'no releases': { v: 1, sim: 1, s: 1, n: 1 }, 'a gap that is no number': Object.assign({}, REPLAY, { r: [1, 'x'] }),
+      'half a tick': Object.assign({}, REPLAY, { r: [1.5] }), 'too many': Object.assign({}, REPLAY, { r: Array(4001).fill(1) }), 'no seed': Object.assign({}, REPLAY, { s: undefined }) };
+    const sent = Object.entries(odd).filter(([, r]) => 'replay' in w.Online.payloadFor(Object.assign({}, RUN, { replay: r })));
+    check('a recording that is none is left out, the run is still sent', sent.length === 0, sent.map(x => x[0]).join());
+    check('the owner of the run stays on the device', !JSON.stringify(w.Online.payloadFor(runOf(9000, 'ann'))).includes('ann'));
+
+    const p = world();
+    await p.Online.submitRun(RUN);
+    check('a parked run keeps its recording', JSON.stringify(p.Online.pendingRun().replay) === JSON.stringify(w.posts()[0].body.replay));
+    await p.signIn('ann');
+    check('...and is sent with it', p.posts().length === 1 && p.posts()[0].body.replay.t === 'u.7');
+  }
+
+  /* ---- C. whose unsent run it is ---- */
+  {
+    const w = world(); await w.signIn('ann');
+    w.b.offline = true;
+    await w.Online.submitRun(runOf(1000, 'ann'));
+    await w.Online.submitRun(runOf(700, 'ann'));
+    check('an account keeps its best unsent run', w.Online.pendingRun().score === 1000 && w.stored('skyhook.pendingRun') === null);
+    w.b.offline = false; await w.Online.signOut(); await wait(); w.calls.length = 0;
+    check('signed out, it is not offered as this guest\'s run', w.Online.pendingRun() === null && w.Online.state().hasPending === false);
+    await w.Online.submitRun(runOf(400));
+    check("a guest's run does not replace it", w.Online.pendingRun().score === 400 && w.stored('skyhook.unsentRuns').ann.run.score === 1000);
+    await w.signIn('bob');
+    check("whoever signs in next sends the guest's run and not the account's",
+      w.posts().map(c => c.body.score + ' ' + c.headers.Authorization).join() === '400 Bearer jwt-bob');
+    await w.Online.signOut(); await w.signIn('ann');
+    check('the account sends its own when it is back', w.posts().length === 2 && w.posts()[1].body.score === 1000 && w.posts()[1].headers.Authorization === 'Bearer jwt-ann');
+    check('nothing is left', w.Online.pendingRun() === null && w.stored('skyhook.unsentRuns') === null);
+  }
+  {
+    const w = world(); await w.signIn('ann');
+    const res = await w.Online.submitRun(runOf(800, 'bob'));
+    check('a run played on another account\'s seed waits for that account', res.queued === true && w.posts().length === 0 && w.stored('skyhook.unsentRuns').bob.run.score === 800);
+    await w.Online.signOut();
+    const late = await w.Online.submitRun(runOf(900, 'ann'));
+    check('signed out in the middle of a run: it waits for the account', late.queued === true && w.stored('skyhook.unsentRuns').ann.run.score === 900 && w.Online.pendingRun() === null);
+    const events = [];
+    await w.Online.submitRun(runOf(300));
+    w.Online.on('sending', n => events.push('sending ' + n)); w.Online.on('pending', r => events.push('pending ' + r.submitted));
+    await w.signIn('ann');
+    check('both of them go out together', w.posts().map(c => c.body.score).sort().join() === '300,900' && events.join() === 'sending 2,pending true,pending true', events.join());
+  }
+  {
+    const w = world(); await w.signIn('z');
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) { w.time.now += 1000; await w.Online.submitRun(runOf(500, id)); }
+    check('five accounts at most, the oldest goes', Object.keys(w.stored('skyhook.unsentRuns')).sort().join('') === 'bcdef');
+    w.b.offline = true;
+    await w.Online.submitRun(runOf(600, 'z'));
+    await w.Online.drawSeed(); w.b.offline = false;
+    w.storage.set('skyhook.pendingRun', JSON.stringify(runOf(100)));
+    const ok = await w.Online.deleteMyAccount('z').catch(e => e.message);
+    const left = Object.keys(w.stored('skyhook.unsentRuns')).join('');
+    check('a deleted account leaves no run and no seeds; the others keep theirs', !left.includes('z') && left.length === 4 &&
+      w.stored('skyhook.pendingRun') === null && !('z' in (w.stored('skyhook.seeds') || {})), String(ok && ok.signedIn) + ' ' + left);
+  }
+
+  /* ---- D. after a run is saved ---- */
+  const save = async opt => { const w = world(opt); await w.signIn('ann'); const t0 = Date.now(); const res = await w.Online.submitRun(RUN); await wait(5); return { w, res, ms: Date.now() - t0 }; };
+  {
+    const { w, res } = await save();
+    check('a run on the board: the check is asked for, by its number, and nobody waits', res.flagged === false && w.of('check-run').length === 1 &&
+      JSON.stringify(w.of('check-run')[0].body) === '{"id":101}' && w.of('select=flagged').length === 0);
+    check('...without the player\'s token', !String(w.of('check-run')[0].headers.Authorization).includes('jwt-ann'));
+    check('...and is off the list when it answered', w.stored('skyhook.runChecks') === null);
+  }
+  { const { res, w } = await save({ held: true, released: true });
+    check('held, then released by its check: on the board', res.submitted && res.flagged === false && w.of('id=eq.101').length === 1); }
+  { const { res } = await save({ held: true, released: false });
+    check('held and not released: held for review', res.submitted && res.flagged === true); }
+  { const { res, w } = await save({ held: true, answer: 'duplicate', released: false });
+    check('the same run was saved before: nothing to report', res.submitted && res.flagged === false && w.of('select=flagged').length === 0); }
+  { const { res, w } = await save({ held: true, answer: 'later', released: true });
+    check('later: looked up once more, and asked for again another time', res.flagged === false && JSON.stringify(w.stored('skyhook.runChecks')) === '[101]'); }
+  { const { res, w } = await save({ held: true, answer: 404, released: false });
+    check('no such function: held for review, and asked for again another time', res.submitted && res.flagged === true && JSON.stringify(w.stored('skyhook.runChecks')) === '[101]'); }
+  { const { res, w } = await save({ answer: 404 });
+    check('...and a run that was not held is simply saved', res.submitted && res.flagged === false && w.Online.pendingRun() === null); }
+  {
+    const w = world({ held: true }); await w.signIn('ann');
+    const real = w.router();
+    w.route(call => (call.url.includes('check-run') ? { never: true } : real(call)));
+    const res = await w.Online.submitRun(RUN);
+    check('a check that never answers is waited for eight seconds, then the row decides', res.submitted && res.flagged === false && w.waited.includes(8000));
+  }
+  {
+    const w = world({ answer: 'later' });
+    await w.signIn('ann');
+    for (let i = 0; i < 7; i++) await w.Online.submitRun(runOf(100 + i));
+    await wait();
+    check('the last five open checks are kept', JSON.stringify(w.stored('skyhook.runChecks')) === '[103,104,105,106,107]');
+    w.b.answer = 'done'; w.calls.length = 0;
+    await w.Online.recheck();
+    check('asked again one by one, and done', w.of('check-run').map(c => c.body.id).join() === '103,104,105,106,107' && w.stored('skyhook.runChecks') === null);
+    w.storage.set('skyhook.runChecks', '[1,2,3]'); w.b.answer = 404; w.calls.length = 0;
+    await w.Online.recheck();
+    check('the first one that fails ends it, and all stay', w.of('check-run').length === 1 && JSON.stringify(w.stored('skyhook.runChecks')) === '[1,2,3]');
+    w.storage.set('skyhook.runChecks', '{"a":1}');
+    await w.Online.recheck();
+    check('nonsense on the device is no trouble', w.of('check-run').length === 1);
+  }
+  {
+    const w = world({ held: false }); await w.signIn('ann');
+    await w.Online.submitRun(Object.assign({}, RUN, { replay: undefined })); await wait();
+    check('a run without a recording asks for no check', w.of('check-run').length === 0);
+  }
 }
 
 console.log(`\n${fails === 0

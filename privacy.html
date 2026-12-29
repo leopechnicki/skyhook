@@ -45,7 +45,7 @@
 <body>
 <main>
   <h1>SKYHOOK - PRIVACY POLICY</h1>
-  <p class="meta">Effective 26 September 2026. Applies to the SKYHOOK game on
+  <p class="meta">Effective 29 December 2026. Applies to the SKYHOOK game on
     the web (skyhookplay.com) and the SKYHOOK Android app
     (<code>com.leopechnicki.skyhook</code>). Developer: Leonardo Pechnicki dos
     Santos, Krakow, Poland.</p>
@@ -65,8 +65,8 @@
       ship colours are saved only on your device.</li>
     <li><strong>If you create an account</strong> we store your email address,
       a password hash, the public username you choose, and your runs
-      (score, hooks, altitude, duration and the input timing of each run,
-      which is used only to detect bots on the leaderboard).</li>
+      (score, hooks, altitude, duration, and when in the run you let go,
+      which is used only to check runs for the leaderboard).</li>
     <li><strong>We never sell or share</strong> any of it. The only third
       party that processes it is our database host, Supabase.</li>
     <li><strong>You can delete your account yourself, in the game</strong>
@@ -87,20 +87,24 @@
     <tr><td>Whether sound is muted, and whether you have finished the tutorial</td><td>So the game does not ask again.</td></tr>
     <tr><td>Your sign-in session, if you signed in</td><td>So you stay signed in. Removed when you sign out.</td></tr>
     <tr><td>A run waiting to be submitted, if you were offline</td><td>So a score is not lost when the network is. Sent the next time you are online and signed in.</td></tr>
+    <tr><td>Seeds for your next runs (the numbers a world is made from), and which of your saved runs are still being checked</td><td>So a run starts at once, with or without a network.</td></tr>
   </table>
   <p>None of this is sent to us. If you have Android's app backup switched
     on, Android may include the app's local data in your own Google backup,
     as it does for any app that allows backup; we never see that backup.
     Uninstalling the app or clearing the site's data removes all of it.</p>
 
-  <h2>3. Data sent to our server (only with an account)</h2>
+  <h2>3. Data sent to our server</h2>
   <p>The optional global leaderboard is hosted on
     <a href="https://supabase.com/privacy" rel="noopener">Supabase</a>
     (project region: EU, Frankfurt). No personal data is sent until you tap
     <em>Sign in / create account</em>. Opening the leaderboard as a guest
     only requests the public top list from that server; like any web
     request it shows the server your IP address for the moment it is served,
-    and the game stores nothing about it.</p>
+    and the game stores nothing about it. The same goes for the seeds of your
+    next runs: the game asks our server for a few of them when it starts, also
+    without an account. That request says nothing about you and we store
+    nothing about it.</p>
   <table>
     <tr><th>Data</th><th>When</th><th>What it is used for</th></tr>
     <tr><td>Email address and password</td><td>Creating an account or signing in</td>
@@ -111,6 +115,12 @@
       <td>Ranking you on the board.</td></tr>
     <tr><td>Run telemetry: the count and timing offsets (in game ticks) of your releases</td><td>With each run</td>
       <td>Automated bot detection. Runs that look machine-driven are held for review instead of shown. This is not behavioural profiling; it is only compared against what a human can physically do with a touchscreen.</td></tr>
+    <tr><td>A recording of the run: its seed and the moments (in game ticks) at which you let go</td><td>With each run</td>
+      <td>Our server plays the run again from it to check the score.</td></tr>
+    <tr><td>The kind of browser that sent a run: Chromium, Firefox, WebKit or other, and whether it is a phone</td><td>With each run</td>
+      <td>Finding out if the game plays differently in one of them. Your browser's full description is not stored.</td></tr>
+    <tr><td>Which seeds your account was given, and when</td><td>When the game asks for more, if you are signed in</td>
+      <td>Checking that a run was played on a seed that was given out.</td></tr>
     <tr><td>Ship colours</td><td>When you change them while signed in</td>
       <td>So your ship looks the same on another device, and so the gold "crown" ship follows the current #1 player.</td></tr>
   </table>
@@ -130,7 +140,7 @@
       of these is a runtime permission and none gives access to your
       data.</li>
     <li>No purchases. The app contains no in-app products.</li>
-    <li>No data from anyone who does not create an account, beyond the
+    <li>No data about anyone who does not create an account, beyond the
       device-local items in section 2.</li>
   </ul>
 
@@ -158,8 +168,8 @@
     <em>LEADERBOARD</em>, tap <em>Delete account</em> under "Signed in as
     ...", then confirm with <em>Yes, delete my account</em>. The deletion
     happens immediately, on our server, while you watch: your email address,
-    your username, every run you submitted and your saved ship colours are
-    removed permanently, and every sign-in session of the account on any
+    your username, every run you submitted with its recording, the seeds you
+    were given and your saved ship colours are removed permanently, and every sign-in session of the account on any
     device ends. The game then shows you as a guest. The button is not
     available during a run; finish or quit the run first.</p>
   <p><strong>By email, if you cannot sign in any more:</strong> write to
@@ -182,8 +192,8 @@
     export and erase your personal data, and to object to or restrict its
     processing. Email the address in section 7. Our legal basis for
     processing account data is the contract you enter by creating the
-    account; for the bot-detection telemetry it is our legitimate interest in
-    keeping the leaderboard honest.</p>
+    account; for the bot-detection telemetry, the recordings and their check it
+    is our legitimate interest in keeping the leaderboard honest.</p>
 
   <h2>9. Changes</h2>
   <p>If this policy changes, the new version is published at this address
