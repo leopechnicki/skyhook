@@ -216,7 +216,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
 | `test/urgency.mjs` | 288 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
-| `test/urgency_lab.mjs` | 275 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
+| `test/urgency_lab.mjs` | 283 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 174 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
