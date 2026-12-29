@@ -160,7 +160,7 @@ form requires.
 | Personal info | **Email address** | Yes | No | No | **Optional** (only if the player creates an account) | Account management |
 | Personal info | **User IDs** (the public username and the account id Supabase Auth assigns) | Yes | No | No | Optional | App functionality, Account management |
 | App activity | **Other user-generated content** (the username the player types, shown on the public leaderboard) | Yes | No | No | Optional | App functionality |
-| App activity | **Other actions** (each finished run: score, hooks, altitude, duration; the count and timing of releases used for bot detection; the four ship colours) | Yes | No | No | Optional | App functionality, Fraud prevention, security and compliance |
+| App activity | **Other actions** (each finished run: score, hooks, altitude, duration; the count and timing of releases used for bot detection and to check the score; the seeds given to the account; the kind of browser, e.g. Chromium on a phone; the four ship colours) | Yes | No | No | Optional | App functionality, Fraud prevention, security and compliance |
 
 Everything else - **Location, Financial info, Health and fitness, Messages,
 Photos and videos, Audio, Files and docs, Calendar, Contacts, App info and
@@ -178,12 +178,15 @@ Notes for "required or optional": the game is fully playable with **no**
 account and **no** network. Every data type above is only ever sent after the
 player chooses to sign up or sign in, so every row is Optional.
 
-### Data stored only on the device (not declared - never leaves the phone)
+### Data stored on the device (not declared for being stored; what is sent from it is in the table above)
 
 Best score, mute flag, tutorial-done flag, the four ship colours, the Supabase
-session token while signed in, and a run parked for upload while offline.
-Keys: `skyhook.best`, `skyhook.muted`, `skyhook.tutorialComplete`,
-`skyhook.shipPaint`, `skyhook.session`, `skyhook.pendingRun`.
+session token while signed in, the best run parked for upload while offline (a
+guest's and one per account), the seeds of the next runs, and the numbers of
+saved runs that are still being checked. Keys: `skyhook.best`, `skyhook.muted`,
+`skyhook.tutorialComplete`, `skyhook.shipPaint`, `skyhook.session`,
+`skyhook.pendingRun`, `skyhook.unsentRuns`, `skyhook.seeds`,
+`skyhook.runChecks`.
 
 ## 10. Government apps
 

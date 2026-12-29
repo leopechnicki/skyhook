@@ -8,6 +8,8 @@
  *   THE RUN    the run parked while signed out is sent after signing in, and
  *              is not offered again after signing out
  *   ELSEWHERE  a tap anywhere else still retries at once
+ *   SEEDS      a run starts on a seed from the server's list, and is sent with it
+ *   CHECKED    a run that is held says so, also one that waited on this device
  *   NO OFFER   no button where signing in would not help: already signed in,
  *              nothing parked, read-only scores, no backend, before RETRY_LOCK
  *
@@ -124,6 +126,61 @@ try {
     }, BUTTON);
     check('the 0.20 s retry lock is unchanged, and covers the button too', early.locked && early.started, JSON.stringify(early));
     await context.close();
+  }
+
+  console.log('\na run and its check');
+  {
+    const status = page => page.evaluate(() => window.__SKYHOOK.game.online.status);
+    const says = async (page, re) => { await page.waitForFunction(x => new RegExp(x).test(window.__SKYHOOK.game.online.status), re, { timeout: 5000 }).catch(() => {}); return new RegExp(re).test(await status(page)); };
+    const seedsHere = (page, who) => page.waitForFunction(w => ((JSON.parse(localStorage.getItem('skyhook.seeds') || '{}')[w] || {}).list || []).length > 0, who, { timeout: 5000 });
+    const HELD = '^Saved\\. Held for review, not on the board yet\\.$';
+    const start = page => page.evaluate(() => { const g = window.__SKYHOOK.game; g.start(); return { t: g.replay() && g.replay().t, seed: g.seed }; });
+
+    const s = await stub({ held: true });
+    const context = await browser.newContext(SIZES['desktop 1280x900']);
+    const page = await openGame(context, s.url.replace(/\?.*/, ''));
+    await settled(page);
+    await seedsHere(page, 'guest');
+    const guest = await start(page);
+    check("a guest's run starts on a seed from the list", /^g\.\d+\.\d+$/.test(guest.t || ''), JSON.stringify(guest));
+    await finishRun(page);
+    await tapAt(page, ...BUTTON);
+    await signIn(page);
+    check('a run that waited on this device and is held says so', await says(page, HELD), await status(page));
+    check('...it was sent with its seed', s.posted.length === 1 && s.posted[0].replay.t === guest.t);
+    if (await page.locator('#ol').isVisible()) await page.click('#ol-close');
+    await seedsHere(page, 'u1');
+    const own = await start(page);
+    check("an account's run starts on one of its own seeds", /^u\.\d+$/.test(own.t || ''), JSON.stringify(own));
+    await finishRun(page);
+    check('a run that stays held says so', await says(page, HELD) && s.posted.length === 2 && s.posted[1].replay.t === own.t, await status(page));
+
+    /* Nothing said late about an older run replaces what the newest one said. */
+    const late = await page.evaluate(async held => {
+      const g = window.__SKYHOOK.game, O = window.SK.Online, answers = [], tick = () => new Promise(r => setTimeout(r, 20));
+      O.submitRun = () => new Promise(r => answers.push(r));
+      localStorage.setItem('skyhook.pendingRun', JSON.stringify({ score: 9, hooks: 1, altitude: 1, durationMs: 9000 }));
+      O.flushPending();
+      g.onUi('runEnded', { score: 1 }); g.onUi('runEnded', { score: 2 });
+      answers[2]({ submitted: true, flagged: true }); await tick();
+      const first = g.online.status;
+      answers[1]({ submitted: true, flagged: false }); answers[0]({ submitted: true, flagged: false }); await tick();
+      return [first, g.online.status, answers.length].join('|');
+    });
+    check('a late answer about an earlier run does not replace the newest one', late === 'Saved. Held for review, not on the board yet.|Saved. Held for review, not on the board yet.|3', late);
+    check('no page errors', page.errors.length === 0, page.errors.join(' | '));
+    await context.close();
+
+    const r = await stub({ held: true, released: true });
+    const again = await browser.newContext(SIZES['desktop 1280x900']);
+    const p2 = await openGame(again, r.url);
+    await settled(p2);
+    await tapAt(p2, ...BUTTON);
+    await signIn(p2);
+    if (await p2.locator('#ol').isVisible()) await p2.click('#ol-close');
+    await finishRun(p2);
+    check('a run its check lets go gets its rank', await says(p2, '^RANK #\\d+ GLOBAL$'), await status(p2));
+    await again.close();
   }
 
   console.log('\nno offer where signing in would not help');

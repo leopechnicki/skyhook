@@ -552,6 +552,7 @@
        confirmation for something that happened minutes ago. */
     var notice = boardNotice;
     boardNotice = '';
+    Online.recheck();
     text(el['ol-board-msg'], notice || 'Loading scores...');
     ghostRows();
     setLoad(el['ol-list'].querySelector('.ol-row') ? 'ok' : 'loading');
@@ -1158,7 +1159,9 @@
 
   /* ------------------------------------------------------- run submission */
 
+  var HELD = 'Saved. Held for review, not on the board yet.';
   var runsEnded = 0;
+  var sendingAt = 0;           // runsEnded when an earlier run was last sent
 
   function handleRunEnded(run) {
     var s = Online.state();
@@ -1186,30 +1189,33 @@
       return;
     }
 
-    setStatus('saving score...');
+    /* The answer can take a few seconds, and the next run may be over by then:
+       a late answer never speaks for a newer run. */
+    var say = function (line) { if (thisRun === runsEnded) setStatus(line); };
+    say('saving score...');
     Online.submitRun(run).then(function (res) {
       if (!res.submitted) {
-        setStatus(res.queued ? 'saved here - will upload later'
+        say(res.queued ? 'saved here - will upload later'
           : res.code === 'SKBAN' ? 'account banned - score not saved' : 'score not saved');
         return null;
       }
       /* Saved, but held for bot review (supabase/schema.sql, section 3b).
          Say so: a RANK line that silently excludes the run would be a lie. */
       if (res.flagged) {
-        setStatus('Saved. Held for review, not on the board yet.');
+        say(HELD);
         return null;
       }
       return Online.myRank().then(function (mine) {
         if (mine && mine.rank) {
           if (game) game.online.rank = mine.rank;
-          setStatus('RANK #' + mine.rank + ' GLOBAL');
+          say('RANK #' + mine.rank + ' GLOBAL');
         } else {
-          setStatus('score saved');
+          say('score saved');
         }
         return null;
       });
     }).catch(function () {
-      setStatus('score not saved');
+      say('score not saved');
     });
   }
 
@@ -1235,6 +1241,7 @@
 
     game.online.ready = true;
     game.onUi = onUi;
+    game.drawSeed = Online.drawSeed;
     wired = true;
 
     el['ol-close'].addEventListener('click', closeOverlay);
@@ -1363,11 +1370,13 @@
 
     Online.on('auth', function () {
       syncGame();
+      Online.loadSeeds();
       if (open && !el['ol-board'].hidden) refreshAccountLine();
     });
 
+    Online.on('sending', function () { sendingAt = runsEnded; });
     Online.on('pending', function (res) {
-      if (res && res.submitted) setStatus('earlier run uploaded');
+      if (res && res.submitted && sendingAt === runsEnded) setStatus(res.flagged ? HELD : 'earlier run uploaded');
     });
 
     /* The player has just arrived back from a recovery link. This is the one
@@ -1395,7 +1404,7 @@
 
     /* Consumes an OAuth return if the page was just redirected back here,
        restores a saved session, and uploads anything left queued. */
-    function initSettled() { settled = true; syncGame(); }
+    function initSettled() { settled = true; syncGame(); Online.loadSeeds(); Online.recheck(); }
     Online.init().then(function () {
       initSettled();
       /* `!Online.isRecovering()` is not defensive tidiness - without it the

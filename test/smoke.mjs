@@ -125,6 +125,9 @@ async function main() {
   try {
     /* ---------- 1. desktop, over http ---------- */
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    /* These pages carry the real js/config.js. Seeds are not what is tested
+       here, and a test has no business asking the live project for them. */
+    await ctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
     const page = await ctx.newPage();
     attachLogs(page, errors, 'desktop');
 
@@ -354,6 +357,7 @@ async function main() {
       hasTouch: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
     });
+    await mctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
     const mpage = await mctx.newPage();
     attachLogs(mpage, errors, 'mobile');
     await mpage.goto(base, { waitUntil: 'load' });
@@ -372,6 +376,7 @@ async function main() {
 
     /* ---------- 8. offline: opened straight off disk (file://) ---------- */
     const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await fctx.route('**/rpc/run_seeds', r => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
     const fpage = await fctx.newPage();
     attachLogs(fpage, errors, 'file');
     await fpage.goto(pathToFileURL(path.join(ROOT, 'index.html')).href, { waitUntil: 'load' });
