@@ -189,7 +189,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
 | `js/ui_ship.js` | 726 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
-| `js/urgency.js` | 138 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
+| `js/urgency.js` | 139 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
 | `js/urgency_view.js` | 614 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
 | `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 1789 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
@@ -215,7 +215,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/urgency.mjs` | 274 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
+| `test/urgency.mjs` | 288 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
 | `test/urgency_lab.mjs` | 275 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 174 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |

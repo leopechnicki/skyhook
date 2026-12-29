@@ -263,11 +263,25 @@ for (const mode of MODES) {
   }
 
   const kept = m => run(SK, m, 7, { cap: 1 }).g.replay() !== null;
-  check('only a run in the mode of the game itself is recorded', kept('off') && !MODES.some(kept));
-  const on = { ...scripts, game: (...a) => { scripts.game(...a); a[0].SK.URGENCY = 'both'; } };
+  check('only a run in the mode of the game itself is recorded', ['off', ...MODES].every(m => kept(m) === (m === SK.URGENCY)));
+
+  /* A game that has a mode of its own: nobody sets game.urgency, on neither side. */
+  const own = mode => ({ ...scripts, game: (...a) => { scripts.game(...a); a[0].SK.URGENCY = mode; } });
+  const plain = loadGame(own('off'));
+  for (const mode of MODES) {
+    const client = loadGame(own(mode)), server = loadGame(own(mode));
+    const aim = aimer(2), g = new client.Game();
+    g.skipTutorial(false);
+    g.start(4242);
+    while (g.state === 'playing' && g.ticks < 300 / STEP) { if (g.hooks < 4 && aim(g)) g.action(); g._tick(); }
+    const rec = g.replay(), again = new server.Game();
+    check(`${mode} as the game's own mode: recorded, replayed the same, no run at all by the old rules`,
+      rec !== null && g.cause === ends[mode] && play(server, rec, again) && seen(again) === seen(g) && play(plain, rec) === null);
+  }
+
   let refused = '';
-  try { loadGame({ ...on, urgency: undefined }); } catch (e) { refused = e.message; }
-  check('a server without the rules says so', /urgency\.js is missing/.test(refused) && !!loadGame(on));
+  try { loadGame({ ...own('both'), urgency: undefined }); } catch (e) { refused = e.message; }
+  check('a server without the rules says so', /urgency\.js is missing/.test(refused) && !!loadGame(own('both')));
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

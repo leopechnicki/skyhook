@@ -1,8 +1,9 @@
 /* SKYHOOK - urgency: what happens to a player who stays on one body.
    The rules only. js/urgency_view.js draws them and plays their sounds.
 
-   PROTOTYPE, off by default. A page turns it on by setting game.urgency
-   before start(); urgency-lab.html is the only page that does.
+   PROTOTYPE, off. The mode of the game itself is SK.URGENCY in js/game.js. A
+   test page may set game.urgency before start() instead, and such a run is not
+   recorded; urgency-lab.html is the only page that does.
 
      'orbit'      staying makes the orbit sink into the body (cause 'sank')
      'star'       a dying star behind you gains ground while you stay

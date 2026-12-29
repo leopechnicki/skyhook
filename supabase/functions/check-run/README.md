@@ -58,8 +58,9 @@ miss, and hours of play, but not every line: think, do not only run the test.
    `node test/replay_live.mjs --record`.
 3. In `sims.json`, name the last commit that had the old one, as
    `"1": "<commit>"`. The build takes its `js/utils.js`, `js/game.js` and,
-   where there is one, `js/urgency.js` from git, so runs from pages and apps that are still on it can be checked. Keep a
-   line for as long as such runs may come in.
+   where there is one, `js/urgency.js` from git, so runs from pages and apps
+   that are still on it can be checked. Keep a line for as long as such runs
+   may come in.
 4. Deploy the function before the game. A run that comes too early for it gets
    the state `unknown_sim` and is checked by the first function that knows it.
 
