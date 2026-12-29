@@ -190,7 +190,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
-| `test/replay_live.mjs` | 146 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
+| `test/replay_live.mjs` | 156 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
 | `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |

@@ -105,10 +105,14 @@ for (const [b, name] of (RECORD ? ['chromium', 'firefox', 'webkit'] : ['chromium
       check(`a run on the page's own loop at ${view.width}x${view.height} replays the same`,
         live.replay.r.length > 0 && same(live), `${live.hooks} hooks, ${live.replay.r.length} releases, ${live.durationMs} ms`);
 
-      /* Real clicks, each when the game says that letting go now would catch
-         something, until ten bodies; then without looking, so the run ends. */
+      /* Real clicks, each while the path the game predicts is closing in on a
+         body, since a click may land a frame or two after it was asked for.
+         Right after a catch the prediction is still the one that led there, to
+         the body now being orbited: no aim to go by. From ten bodies on, or
+         after eight seconds round the same one, they click without looking, so
+         the run ends. */
       const clicked = [];
-      for (let k = 0; k < 6 && !clicked.some(r => r.hooks >= 3); k++) {
+      for (let k = 0; k < 20 && !clicked.some(r => r.hooks >= 3); k++) {
         await page.reload();
         await page.waitForFunction(() => !!window.__SKYHOOK);
         await page.evaluate(() => {
@@ -120,7 +124,13 @@ for (const [b, name] of (RECORD ? ['chromium', 'firefox', 'webkit'] : ['chromium
         for (let i = 0; i < 100 && !(await page.evaluate(() => !!window.__ended)); i++) {
           await page.waitForFunction(() => {
             const g = window.__SKYHOOK.game;
-            return window.__ended || (g.player.mode === 'orbit' && (g.hooks >= 10 || (g.predict.node && g.predict.d < 45)));
+            const aim = g.player.mode === 'orbit' && g.predict.node && g.predict.node !== g.player.node;
+            const d = aim ? g.predict.d : NaN;
+            const closing = d < window.__d;
+            window.__d = d;
+            if (window.__round !== g.player.node) { window.__round = g.player.node; window.__from = g.time; }
+            return window.__ended || (g.player.mode === 'orbit' &&
+              (g.hooks >= 10 || g.time - window.__from > 8 || (closing && d < 45)));
           }, null, { timeout: 60000, polling: 'raf' });
           await page.mouse.click(view.width / 2, view.height / 2);
           await page.waitForTimeout(60);
