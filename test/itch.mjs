@@ -19,7 +19,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildPackage, commitIn, compare, copies, gameFolder, problems, run, stamp, STAMP, zip } from '../tools/itch.mjs';
+import { buildPackage, commitIn, compare, copies, gameFolder, problems, run, stamp, STAMP, unpackAddress, zip } from '../tools/itch.mjs';
 
 let fails = 0;
 const check = (name, ok, detail = '') => {
@@ -91,12 +91,17 @@ check('...and the same commit gives the same zip', zip(buildPackage(head)).equal
 const TAG = '<script defer src="https://static.itch.io/htmlgame.js" type="text/javascript"></script>';
 const pageFor = src => `<div data-iframe="&lt;iframe id=&quot;game_drop&quot; src=&quot;${src}index.html?v=1&quot;&gt;&lt;/iframe&gt;">`;
 
-/* Two sites on one port: /live/ and /html/7/, with the itch.io page at /page. */
-async function sites(live, itch, { page, broken, tag = TAG, pack, stumble, ask = compare } = {}) {
+/* What the page has instead, from an upload until somebody has opened it. */
+const packedPage = page => `<script>init_HtmlEmbed('#html_embed_1', {"width":960,"load_url":"${page.replaceAll('/', '\\/')}\\/html_url\\/7?sig=a%2Bb%3D","height":640});</script>`;
+
+/* Two sites on one port: /live/ and /html/7/, with the itch.io page at /page.
+   `packed` is how often itch.io has to be asked before it has unpacked. */
+async function sites(live, itch, { page, broken, tag = TAG, pack, stumble, packed = 0, ask = compare } = {}) {
   const server = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname, base = `http://127.0.0.1:${server.address().port}`;
     if (p === broken || (p === '/page' && stumble?.())) { res.writeHead(503).end(); return; }
-    if (p === '/page') { res.end(page ?? pageFor(`${base}/html/7/`)); return; }
+    if (p === '/page/html_url/7' && req.url.endsWith('?sig=a%2Bb%3D')) { packed--; res.end('{"status":"extracting"}'); return; }
+    if (p === '/page') { res.end(page ?? (packed > 0 ? packedPage(`${base}/page`) : pageFor(`${base}/html/7/`))); return; }
     const m = /^\/(live|html\/7)\/(.*)$/.exec(p);
     const body = m && (m[1] === 'live' ? live : itch).get(m[2]);
     if (!body) { res.writeHead(404).end('no'); return; }
@@ -132,6 +137,14 @@ check('an itch.io page without a game is an error', /no playable game/.test(awai
 check('a site that answers 503 is an error, not a difference', /HTTP 503/.test(await throws(() => sites(built, built, { broken: '/html/7/js/game.js' }))));
 check('the game folder is read off the real page\'s markup',
   gameFolder(pageFor('https://html-classic.itch.zone/html/19345672/')) === 'https://html-classic.itch.zone/html/19345672/');
+
+const fresh = await sites(built, built, { packed: 2 });
+check('an upload nobody has opened yet is unpacked first, then compared', fresh.differs.length === 0 && fresh.itch === head, fresh.differs.join('; '));
+check('...and one that never gets unpacked is an error', /still unpacking/.test(await throws(() => sites(built, built, { packed: Infinity }))));
+check('...as is an address to ask that does not answer', /HTTP 503/.test(await throws(() => sites(built, built, { packed: 1, broken: '/page/html_url/7' }))));
+check('only this game\'s own address on itch.io is asked',
+  unpackAddress(packedPage('https://leopechnicki.itch.io/skyhook')) === 'https://leopechnicki.itch.io/skyhook/html_url/7?sig=a%2Bb%3D' &&
+  unpackAddress(packedPage('https://evil.example/skyhook')) === null && unpackAddress(pageFor('https://html-classic.itch.zone/html/7/')) === null);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'itch-'));
 

@@ -358,8 +358,13 @@ not just this game, so it belongs in that secret and nowhere else.
 The upload goes to the channel `html5`. On
 <https://itch.io/game/edit/5038130> that is one file, with **This file will be
 played in the browser** ticked, and it must be the only one: with two, the page
-may keep serving the other. The tick is set once, by hand, after the first
-upload to a new channel, and stays for the next ones.
+keeps serving the older one. itch.io ticks an upload to a new channel by itself,
+so after the first one delete the file it replaces, by hand. Later uploads
+replace the file in the channel.
+
+itch.io unpacks an upload only when somebody first opens the page, which says
+"Loading game for the first time..." until then. The check asks for that itself
+and waits, so it is never a visitor's job.
 
 ### When the run is red
 

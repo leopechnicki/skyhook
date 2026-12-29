@@ -169,14 +169,23 @@ export function gameFolder(page) {
   return src[1];
 }
 
-/* One GET past every cache. A 404 is an answer (null); anything else that is
+/* itch.io unpacks an upload when somebody first opens the page. Until then the
+   page holds no game, only the address its script asks for one, and asking is
+   what starts the unpacking. That address, or null. */
+export function unpackAddress(page, itchPage = ITCH_PAGE) {
+  const m = /"load_url":("(?:[^"\\]|\\.)*")/.exec(page);
+  const url = m && JSON.parse(m[1]);
+  return url?.startsWith(`${itchPage}/html_url/`) ? url : null;
+}
+
+/* One GET, past every cache unless the address is signed. A 404 is an answer (null); anything else that is
    not a 200 means we do not know, which must never read as "same". */
-async function get(url) {
+async function get(url, signed = false) {
   let why;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(r => setTimeout(r, 2000));
     try {
-      const res = await fetch(`${url}?nocache=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
+      const res = await fetch(signed ? url : `${url}?nocache=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
       if (res.ok) return Buffer.from(await res.arrayBuffer());
       if (res.status === 404) return null;
       why = `HTTP ${res.status}`;
@@ -190,12 +199,20 @@ export const commitIn = buf => {
 };
 
 /* { commit, itch, differs: [text], files } */
-export async function compare({ production = PRODUCTION, itchPage = ITCH_PAGE, pack = buildPackage } = {}) {
+export async function compare({ production = PRODUCTION, itchPage = ITCH_PAGE, pack = buildPackage, pause = 5000 } = {}) {
   const commit = commitIn(await get(production + STAMP) ?? '');
   if (!commit) throw new Error(`${production}${STAMP} does not name a commit`);
-  const page = await get(itchPage);
-  if (!page) throw new Error(`${itchPage} did not load`);
-  const folder = gameFolder(page.toString());
+  let page;
+  for (let looks = 1; ; looks++) {
+    page = (await get(itchPage))?.toString();
+    if (!page) throw new Error(`${itchPage} did not load`);
+    const ask = unpackAddress(page, itchPage);
+    if (!ask) break;
+    if (looks > 24) throw new Error(`${itchPage} is still unpacking the last upload`);
+    await get(ask, true);
+    await new Promise(done => setTimeout(done, pause));
+  }
+  const folder = gameFolder(page);
   const files = pack(commit);
   const differs = [];
   await Promise.all([...files].map(async ([name, want]) => {
