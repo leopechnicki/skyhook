@@ -290,8 +290,8 @@ const plain = o => JSON.parse(JSON.stringify(o));   // out of the vm realm
   check('every refusal comes with a reason the player can read', silent === null, JSON.stringify(silent));
 
   /* The ordering trap. On the first, pastel menu a BODY change could strand
-     the current window (an Ice window on a Warning Red body, then the body
-     to Signal Cyan: the window vanished, so the body change was refused).
+     the current window (an Ice window on a Mars Red body, then the body
+     to Cyan: the window vanished, so the body change was refused).
      The saturated menu has no such pair - every chromatic mark reads on
      every body - and the one refused mark, Nova White, is refused on EVERY
      body. Both halves are asserted, so a future pastel that brings the trap

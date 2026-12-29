@@ -153,15 +153,15 @@ async function main() {
     await cell(page, '#35e6ff').focus();
     await page.keyboard.press('ArrowRight');
     let landed = await page.evaluate(() => document.activeElement.getAttribute('data-hex'));
-    check('ArrowRight from Signal Cyan paints the next colour, Azure',
+    check('ArrowRight from Cyan paints the next colour, Azure',
       landed === '#1a9dff' && (await saved(page)).window === '#1a9dff', landed);
-    /* Signal Cyan is first in the grid, so ArrowLeft wraps round the end of
+    /* Cyan is first in the grid, so ArrowLeft wraps round the end of
        it: past the locked gold AND the refused Nova White, onto Mint. */
     await cell(page, '#35e6ff').click();
     await cell(page, '#35e6ff').focus();
     await page.keyboard.press('ArrowLeft');
     landed = await page.evaluate(() => document.activeElement.getAttribute('data-hex'));
-    check('ArrowLeft from Signal Cyan wraps past the locked gold and the refused Nova White',
+    check('ArrowLeft from Cyan wraps past the locked gold and the refused Nova White',
       landed === '#1affb0' && (await saved(page)).window === '#1affb0', landed);
 
     /* --- persistence across a reload --- */
@@ -227,6 +227,21 @@ async function main() {
     await cell(gold, '#a8ff1f').click();
     check('...and nothing about it is saved',
       (await gold.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))) === bytes);
+
+    /* Storage blocked: the pick still paints, and nothing says it is saved. */
+    const shut = await browser.newContext({ viewport: { width: 420, height: 900 } });
+    await shut.addInitScript(() => Object.defineProperty(window, 'localStorage',
+      { get() { throw new Error('blocked'); } }));
+    const bare = await shut.newPage();
+    await bare.goto(base, { waitUntil: 'load' });
+    await bare.waitForFunction('!!(window.SK && window.SK.UIShip)');
+    await bare.evaluate(() => window.SK.UIShip.open());
+    await cell(bare, '#a8ff1f').click();
+    const said = await bare.evaluate(() => [window.SK.Ship.current().body,
+      document.getElementById('sh-note').textContent, document.getElementById('sh-msg').textContent]);
+    check('with storage blocked the panel does not claim to save',
+      said.join('|') === '#a8ff1f|This browser blocks saving|Body: Acid. Until you close the game.', said.join('|'));
+    await shut.close();
 
     /* The same address on the public site: the files are these, the name in
        the address bar is not. Nothing leaves the machine. */

@@ -42,7 +42,7 @@
  *
  * test/ship.mjs walks all 12^4 menu combinations through both.
  *
- * The defaults are Signal Cyan on every part, and that is not a taste call:
+ * The defaults are Cyan on every part, and that is not a taste call:
  * js/rocket.js's derivation on #35e6ff reproduces the six constants it
  * hardcoded before any of this existed. A player who never opens the
  * customiser sees the game they already had; test/ship.mjs asserts that.
@@ -97,7 +97,7 @@
    * right word - and NOT a contrast problem. Every old swatch already stood
    * 6.7:1 or more off the sky; what they lacked was SATURATION. Mean OKLCH
    * chroma was 0.139, two entries were practically grey (Hull White 0.016,
-   * Gunmetal 0.055), two pairs were near-twins (Signal Cyan / Ice at OKLab
+   * Gunmetal 0.055), two pairs were near-twins (Cyan / Ice at OKLab
    * distance 0.069, Ion Blue / Nebula 0.088), and Solar sat 0.048 from the
    * champion's gold - close enough to pass for the prize.
    *
@@ -108,7 +108,7 @@
    *
    *                  before   after
    *   mean chroma    0.139    0.193   (0.212 without the one neutral)
-   *   closest pair   0.069    0.111   (Warning Red / Ember)
+   *   closest pair   0.069    0.111   (Mars Red / Ember)
    *   nearest gold   0.048    0.166   (Ember - there is no yellow any more)
    *   min contrast   6.73:1   5.65:1  (still over WCAG AA's 4.5:1 for text)
    *
@@ -117,20 +117,20 @@
    * the floor the old menu was designed around, and the colour now reads as
    * colour instead of as off-white.
    *
-   * Signal Cyan is untouched because it is the DEFAULT and the default ship
+   * Cyan is untouched because it is the DEFAULT and the default ship
    * must stay the ship that shipped. Nova White is the one neutral, kept on
    * purpose: pure white is the strongest thing on a black sky, it just is not
    * a hue. There is no yellow at all - that part of the wheel belongs to the
    * #1 hull. Colours from the old menu are carried onto the new one by
    * RENAMED below, so nobody's ship is reset by this change. */
   var SWATCHES = [
-    { hex: '#35e6ff', name: 'Signal Cyan' },   // the game's own accent - the default
+    { hex: '#35e6ff', name: 'Cyan' },   // the game's own accent - the default
     { hex: '#1a9dff', name: 'Azure' },
     { hex: '#8a72ff', name: 'Ion Blue' },
     { hex: '#c957ff', name: 'Nebula' },
     { hex: '#ff2bd6', name: 'Magenta' },
     { hex: '#ff4d94', name: 'Hot Pink' },
-    { hex: '#ff3b30', name: 'Warning Red' },
+    { hex: '#ff3b30', name: 'Mars Red' },
     { hex: '#ff7a1a', name: 'Ember' },
     { hex: '#a8ff1f', name: 'Acid' },
     { hex: '#1affb0', name: 'Mint' },
@@ -144,13 +144,13 @@
      database runs the same mapping over stored rows (supabase/schema.sql
      section 9), and test/ship.mjs asserts the two lists agree. */
   var RENAMED = {
-    '#8af4ff': '#35e6ff',   // Ice        -> Signal Cyan
+    '#8af4ff': '#35e6ff',   // Ice        -> Cyan
     '#ecf6ff': '#ffffff',   // Hull White -> Nova White
     '#9db4d6': '#1a9dff',   // Gunmetal   -> Azure
     '#7c8cff': '#8a72ff',   // Ion Blue
     '#b98cff': '#c957ff',   // Nebula
     '#ff7edb': '#ff2bd6',   // Magenta
-    '#ff6b7d': '#ff3b30',   // Warning Red
+    '#ff6b7d': '#ff3b30',   // Mars Red
     '#ff9d4d': '#ff7a1a',   // Ember
     '#ffd166': '#ff7a1a',   // Solar      -> Ember
     '#b6ff6a': '#a8ff1f',   // Acid

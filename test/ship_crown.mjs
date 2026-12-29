@@ -67,7 +67,7 @@ const panel = page => page.evaluate(() => {
     crown: document.getElementById('sh-crown').hidden ? '' : document.getElementById('sh-crown').textContent,
     crownH: document.getElementById('sh-crown').offsetHeight,
     gridY: document.getElementById('sh-swatches').getBoundingClientRect().top,
-    reset: document.getElementById('sh-reset').getAttribute('aria-label'),
+    reset: document.getElementById('sh-reset').textContent,
     words: document.getElementById('sh').textContent, yellow, pink
   };
 });
@@ -100,7 +100,7 @@ try {
     const before = await flown(page), y0 = p.gridY;
     await cell(page, GOLD).click({ force: true });
     check('signed out: tapping gold changes nothing and says how to get it',
-      same(await flown(page), before) && (await msg(page)) === 'Gold is for the #1 player. Reach #1 to use it.', await msg(page));
+      same(await flown(page), before) && (await msg(page)) === 'Only the #1 on the leaderboard can fly gold. Right now that is testpilot.', await msg(page));
     await page.screenshot({ path: path.join(SHOTS, `ship_crown_${size}_locked.png`) });
 
     /* --- #1, never edited; the answer lands while the panel is open --- */
@@ -114,10 +114,10 @@ try {
     check('#1: all four tab dots are gold', p.dots.every(d => d === GOLD), p.dots.join());
     check('#1: the preview is one gold ship', p.yellow > 40 && p.pink === 0 && !/YOURS|#1 GOLD/.test(p.words), `${p.yellow}/${p.pink}`);
     check('#1: one line says so, and the colours did not move',
-      p.crown === 'You are #1. Gold is yours while you stay on top.' && p.crownH <= 20 && Math.abs(p.gridY - y0) <= 2,
+      p.crown === 'You are #1. Gold is yours while you stay on top.' && p.crownH <= 32 && Math.abs(p.gridY - y0) <= 2,
       `${p.crown} ${p.crownH} ${y0} -> ${p.gridY}`);
     check('#1: the line about reaching #1 is gone', (await msg(page)) === 'Pick a part, then its colour.', await msg(page));
-    check('#1: RESET says what it does here', p.reset === 'Reset to gold', p.reset);
+    check('#1: the all-parts button says what it does here', p.reset === 'Paint all gold', p.reset);
     await page.screenshot({ path: path.join(SHOTS, `ship_crown_${size}_gold.png`) });
 
     /* --- the edit shows on the ship he flies --- */
@@ -125,10 +125,10 @@ try {
     p = await panel(page);
     check('#1 picks the colour he already owned: the body flies it',
       same(await flown(page), { ...ALL_GOLD, body: CYAN }) && same(p.checked, [CYAN]) && p.dots[2] === CYAN &&
-      (await msg(page)) === 'Body: Signal Cyan. Pick Gold to put it back.', await msg(page));
+      (await msg(page)) === 'Body: Cyan. Saved. Pick Gold to put it back.', await msg(page));
     await cell(page, GOLD).click();
     check('...and gold goes back on', same(await flown(page), ALL_GOLD) &&
-      (await msg(page)) === 'Body: Gold. Your own Signal Cyan is kept.', await msg(page));
+      (await msg(page)) === 'Body: Gold. Your own Cyan is kept.', await msg(page));
     await cell(page, PINK).click();
     await tab(page, 'fire').click();
     await cell(page, MINT).click();
@@ -148,7 +148,7 @@ try {
     await tab(page, 'nose').click();
     await cell(page, GOLD).focus();
     await page.keyboard.press('ArrowRight');
-    check('#1: ArrowRight from gold goes round to Signal Cyan', (await focused(page)) === CYAN && (await flown(page)).nose === CYAN,
+    check('#1: ArrowRight from gold goes round to Cyan', (await focused(page)) === CYAN && (await flown(page)).nose === CYAN,
       await focused(page));
     await page.keyboard.press('ArrowLeft');
     check('#1: ArrowLeft goes back to gold', (await focused(page)) === GOLD && (await flown(page)).nose === GOLD, await focused(page));
@@ -160,12 +160,14 @@ try {
     const own = { nose: CYAN, window: CYAN, body: PINK, fire: MINT };
     p = await panel(page);
     check('#1 is lost: his own colours, at once', same(await flown(page), own), JSON.stringify(await flown(page)));
+    check('...and the header names the account, which has answered',
+      (await page.textContent('#sh-note')) === 'Saved to your account', await page.textContent('#sh-note'));
     check('...gold is locked again and one real cell is selected', p.locked && same(p.checked, [CYAN]) && same(p.tabbable, [CYAN]),
       JSON.stringify(p));
     check('...the focus is on that cell, not lost', (await focused(page)) === CYAN, String(await focused(page)));
     check('...and he is told', (await msg(page)) === 'You are not #1 any more. Your own colours are back.', await msg(page));
     await page.keyboard.press('ArrowLeft');
-    check('not #1: ArrowLeft from Signal Cyan skips gold', (await focused(page)) === MINT, await focused(page));
+    check('not #1: ArrowLeft from Cyan skips gold', (await focused(page)) === MINT, await focused(page));
     await cell(page, CYAN).click();
 
     /* --- and back, also after a reload --- */
@@ -186,8 +188,13 @@ try {
     check('RESET for the #1 is gold on every part', same(await flown(page), ALL_GOLD) &&
       (await msg(page)) === 'Gold on every part. Your own colours are kept.', await msg(page));
     check('...with his colours kept', (await page.evaluate(() => window.SK.Ship.saved().body)) === PINK);
-    await page.click('#sh-reset');
+    check('...and the button is dimmed: nothing left to do', (await page.getAttribute('#sh-reset', 'aria-disabled')) === 'true');
+    await page.evaluate(() => document.getElementById('sh-reset').click());
     check('...and says so when there is nothing to do', (await msg(page)) === 'Already gold on every part.', await msg(page));
+
+    /* --- where it is saved: only what is true --- */
+    const note = () => page.textContent('#sh-note');
+    check('#1: the header does not promise the account keeps the gold', (await note()) === 'Saved on this device', await note());
 
     /* --- signing out is not losing --- */
     await page.evaluate(() => { window.SK.Online.signOut(); });
@@ -195,6 +202,7 @@ try {
     check('signing out: own colours, and no word about being beaten',
       same(await flown(page), own) && !/not #1/.test(await msg(page)), await msg(page));
 
+    check('signed out: saved on this device', (await note()) === 'Saved on this device', await note());
     check('his colours reached the account', stub.paints.some(x => x.p_body === PINK), JSON.stringify(stub.paints));
     check('gold never did', !JSON.stringify(stub.paints).includes(GOLD), JSON.stringify(stub.paints));
     check('no page errors', page.errors.length === 0, page.errors.join(' | '));

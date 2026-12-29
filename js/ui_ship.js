@@ -66,7 +66,7 @@
   if (!doc) return;
 
   var el = {};
-  var IDS = ['sh', 'sh-close', 'sh-title', 'sh-canvas', 'sh-crown', 'sh-parts',
+  var IDS = ['sh', 'sh-close', 'sh-title', 'sh-note', 'sh-canvas', 'sh-crown', 'sh-parts',
              'sh-swatches', 'sh-msg', 'sh-done', 'sh-reset'];
 
   var game = null;
@@ -84,6 +84,7 @@
   var cells = [];            // one per swatch, plus the gold cell
   var goldCell = null;       // locked unless this player is #1
   var wasCrowned = false;    // was the crown real at the last repaint?
+  var synced = false;        // did the account last answer about the ship?
 
   /* Exact names: a substring test would let any host that contains one in. */
   var PREVIEW_HOSTS = ['localhost', '127.0.0.1', 'skyhook-staging.fly.dev'];
@@ -110,8 +111,10 @@
      like. `t` is fixed, so the plume flicker is the same every time and a
      screenshot of this panel is reproducible. */
   var PREVIEW_T = 0.0;
-  var PREVIEW_BURN = 0.55;
-  var PREVIEW_THRUST = 0.62;
+  /* No tap burn: it whitens the flame, and here the picked fire colour is the
+     thing to look at. Full thrust instead, for the length. */
+  var PREVIEW_BURN = 0;
+  var PREVIEW_THRUST = 1;
   /* Nose up and to the right, the way the ship leaves an orbit. */
   var PREVIEW_ANG = -0.32;
   /* Star positions as fractions of the box, so every width gets the same sky. */
@@ -294,11 +297,21 @@
 
   /* ---------------------------------------------------------------- state */
 
-  function message(s) { el['sh-msg'].textContent = s || 'Pick a part, then its colour.'; }
+  /* `kind` is only the look: 'ok' for a pick that took, 'lock' for gold that is
+     not theirs. */
+  function message(s, kind) {
+    el['sh-msg'].setAttribute('data-kind', kind || '');
+    /* The gold cell lights up while the line is about it. */
+    setClass(goldCell.node, 'is-told', kind === 'lock');
+    el['sh-msg'].textContent = s || 'Pick a part, then its colour.';
+  }
+  function preview() { return SK.Ship.isChampion() && !SK.Ship.isCrowned(); }
 
   function syncCrown() {
     var note = el['sh-crown'];
-    el['sh-reset'].setAttribute('aria-label', SK.Ship.isChampion() ? 'Reset to gold' : 'Reset to default');
+    el['sh-note'].textContent = savedWhere();
+    /* The label says how far it reaches: every part, not the selected one. */
+    el['sh-reset'].textContent = SK.Ship.isChampion() ? 'Paint all gold' : 'Paint all cyan';
     if (!SK.Ship.isChampion()) { note.hidden = true; note.textContent = ''; return; }
     note.hidden = false;
     /* Two different true sentences. A player who really is #1 is told what
@@ -312,13 +325,32 @@
       : 'Preview of the #1 ship. Nothing here is saved.';
   }
 
+  /* A browser that blocks storage still paints the ship, until it is closed. */
+  function lasts() { return !preview() && !(SK.Store && SK.Store.persistent === false); }
+
+  /* DONE only closes: every pick is saved as it is made, so the header says so.
+     "To your account" only once the account has answered, and not for the #1:
+     which parts they keep gold is noted in this browser only. */
+  function savedWhere() {
+    if (preview()) return 'Not saved';
+    return synced && nameOfPlayer() && !SK.Ship.isChampion() ? 'Saved to your account' : lasts() ? 'Saved on this device' : 'This browser blocks saving';
+  }
+
   function nameOfPlayer() {
     var s = SK.Online && SK.Online.state ? SK.Online.state() : null;
     return (s && s.username) || '';
   }
 
+  /* Nothing to repaint: the button is dimmed, and still answers a tap. */
+  function syncReset() {
+    var p = SK.Ship.current(), to = SK.Ship.isChampion() ? SK.Ship.GOLD : SK.Ship.DEFAULT;
+    var done = SK.Ship.PARTS.every(function (k) { return p[k] === to; });
+    el['sh-reset'].setAttribute('aria-disabled', done ? 'true' : 'false');
+  }
+
   function refresh() {
     wasCrowned = SK.Ship.isCrowned();
+    syncReset();
     syncTabs();
     syncSwatches();
     syncCrown();
@@ -327,7 +359,8 @@
 
   function pick(cell) {
     if (cell.locked) {
-      message('Gold is for the #1 player. Reach #1 to use it.');
+      var top = SK.Ship.championName();
+      message('Only the #1 on the leaderboard can fly gold.' + (top ? ' Right now that is ' + top + '.' : ''), 'lock');
       return;
     }
     var wasGold = SK.Ship.current()[part] === SK.Ship.GOLD;
@@ -340,9 +373,10 @@
     if (cell === goldCell) {
       /* In the preview nothing is kept, so it does not say so. */
       message(label(part) + ': Gold.' + (SK.Ship.isCrowned()
-        ? ' Your own ' + SK.Ship.nameOf(SK.Ship.saved()[part]) + ' is kept.' : ''));
+        ? ' Your own ' + SK.Ship.nameOf(SK.Ship.saved()[part]) + ' is kept.' : ''), 'ok');
     } else {
-      message(label(part) + ': ' + cell.name + '.' + (wasGold ? ' Pick Gold to put it back.' : ''));
+      message(label(part) + ': ' + cell.name + '.' + (savedWhere().indexOf('Saved') === 0 ? ' Saved.' : preview() ? '' : ' Until you close the game.') +
+        (wasGold ? ' Pick Gold to put it back.' : ''), 'ok');
     }
     /* Persisting to the account is best-effort and deliberately not awaited:
        the paint is already saved locally and already on screen. A slow or
@@ -365,7 +399,14 @@
 
   function pushToAccount() {
     if (!SK.Online || typeof SK.Online.saveShipPaint !== 'function') return;
-    try { SK.Online.saveShipPaint(SK.Ship.toStored()); } catch (e) { /* ignore */ }
+    var p;
+    try { p = SK.Online.saveShipPaint(SK.Ship.toStored()); } catch (e) { return; }
+    if (p && typeof p.then === 'function') p.then(noteSynced, function () { noteSynced(false); });
+  }
+
+  function noteSynced(yes) {
+    synced = !!yes;
+    el['sh-note'].textContent = savedWhere();
   }
 
   function pullFromAccount() {
@@ -374,6 +415,7 @@
     try { p = SK.Online.loadShipPaint(); } catch (e) { return; }
     if (!p || typeof p.then !== 'function') return;
     p.then(function (row) {
+      noteSynced(row);
       if (!row) return;
       /* A row that has never been painted is all empty strings. It says
          nothing, so it must not be read as "the account wants the default"
@@ -530,11 +572,11 @@
   function reset() {
     var gold = SK.Ship.isChampion(), own = ownPaint();
     if (!SK.Ship.reset()) {
-      message(gold ? 'Already gold on every part.' : 'Already the default.');
+      message(gold ? 'Already gold on every part.' : 'Already cyan on every part.');
     } else {
       if (ownPaint() !== own) pushToAccount();
-      message(!gold ? 'Back to Signal Cyan on every part.'
-        : 'Gold on every part.' + (SK.Ship.isCrowned() ? ' Your own colours are kept.' : ''));
+      message(!gold ? 'Cyan on every part.'
+        : 'Gold on every part.' + (SK.Ship.isCrowned() ? ' Your own colours are kept.' : ''), 'ok');
     }
     refresh();
   }
@@ -597,7 +639,7 @@
        as js/ui_online.js: the click synthesised after the tap that opened the
        panel is targeted at whatever is under the finger by then. */
     var hasPointerEvents = (typeof PointerEvent === 'function');
-    /* That same late click can also land on a CONTROL: RESET and DONE sit
+    /* That same late click can also land on a CONTROL: PAINT ALL and DONE sit
        exactly where the canvas buttons are. So no click counts until a press
        has started inside the panel. Keyboard and scripted clicks always
        pass: detail 0 and no pointer type. The late click of a finger can
