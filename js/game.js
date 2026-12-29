@@ -109,7 +109,8 @@
   /* The version of the simulation. A recorded run (see replay()) only means
      something together with the rules it was played under, so ANY change that
      can end the same taps on the same seed differently must raise this number.
-     test/replay.mjs replays recorded runs and fails when it was forgotten;
+     test/replay.mjs replays recorded runs and fails when they come out
+     differently, so it notices a change that any of them runs into;
      supabase/functions/check-run/README.md says what else to do. */
   SK.SIM = 1;
   var LOG_MAX      = 4000;     // releases kept in a run's log
@@ -554,6 +555,10 @@
     this.ticks = 0;
     this.lastRelTick = 0;
     this.relGaps = [];
+    /* A tap before the first tick is graded with what is left in here. */
+    this.predict.node = null;
+    this.predict.d = 0;
+    this.predict.t = 0;
     this.combo = 1;
     this.altitude = 0;
     this.particles.clear();

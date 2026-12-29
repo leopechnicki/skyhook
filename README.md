@@ -174,11 +174,11 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `index.html` | 246 | Shell: canvas, ad slot, script loading |
 | `css/style.css` | 609 | Layout only (all game visuals are canvas-drawn) |
 | `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
-| `js/utils.js` | 148 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
+| `js/utils.js` | 264 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
 | `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
 | `js/rocket.js` | 592 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
-| `js/game.js` | 2157 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
+| `js/game.js` | 2422 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
 | `js/main.js` | 202 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
 | `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
@@ -189,8 +189,9 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
-| `test/replay.mjs` | 146 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
-| `test/replay_live.mjs` | 208 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
+| `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
+| `test/replay_live.mjs` | 146 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
+| `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |

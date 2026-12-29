@@ -103,8 +103,9 @@
 
   var LN2_HI = 6.93147180369123816490e-01, LN2_LO = 1.90821492927058770002e-10;
 
-  /* b^e for b > 0, which is all the game asks for. */
+  /* b^e for a finite b > 0, which is all the game asks for. */
   SK.pow = function (b, e) {
+    if (!(b > 0 && b < Infinity)) return Math.pow(b, e);
     /* log b = k * ln2 + log(1 + f), with 1 + f in [sqrt(1/2), sqrt(2)] */
     var k = 0;
     while (b >= 1.4142135623730951) { b *= 0.5; k++; }

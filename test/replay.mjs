@@ -1,7 +1,8 @@
 /* SKYHOOK - a recorded run, played again without a screen, gives the same run.
  *
  * test/fixtures/replays.json holds 48 runs recorded in Chromium, Firefox and
- * WebKit (test/replay_live.mjs --record): first runs with the tutorial, runs
+ * WebKit (test/replay_live.mjs --record): first runs with the tutorial, with
+ * and without a miss in it, each way a run can end, runs
  * of three seconds and of several minutes, 24 to 144 frames a second, uneven
  * frames, stalls and pauses, a phone window and a desktop one. Each must come
  * out exactly: score, hooks, altitude, time and every release.
@@ -15,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadGame, checkRun, badReplay, MAX_RELEASES, MAX_TICKS } from '../supabase/functions/check-run/replay.mjs';
+import { loadGame, checkRun, play, badReplay, MAX_RELEASES, MAX_TICKS } from '../supabase/functions/check-run/replay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const text = f => fs.readFileSync(path.join(HERE, '..', f), 'utf8');
@@ -54,7 +55,18 @@ const ms = performance.now() - t0;
 const ticks = runs.reduce((a, r) => a + r.replay.n, 0);
 check('every recording gives the same score, hooks, altitude, time and releases', !wrong.length,
   wrong.length ? 'not runs ' + wrong.join(' ') : `${ticks} ticks in ${Math.round(ms)} ms`);
-check('with and without the tutorial', runs.some(r => r.replay.tut) && runs.some(r => !r.replay.tut));
+
+/* What the recordings run into. A change to a rule that none of them meets
+   would pass here unseen. */
+const ends = {}, tut = { missed: 0, clean: 0, none: 0 };
+for (const r of runs) {
+  const g = new SK.Game();
+  play(SK, r.replay, g);
+  ends[g.cause] = (ends[g.cause] || 0) + 1;
+  tut[!r.replay.tut ? 'none' : g.tutMisses ? 'missed' : 'clean']++;
+}
+check('every way a run can end', ['edge', 'fell', 'meteor'].every(c => ends[c] > 0) && Object.keys(ends).length === 3, JSON.stringify(ends));
+check('without the tutorial, with it, and with a miss in it', tut.none > 0 && tut.clean > 0 && tut.missed > 0, JSON.stringify(tut));
 check('short and long', Math.min(...runs.map(r => r.duration_ms)) < 10000 && Math.max(...runs.map(r => r.duration_ms)) > 240000);
 
 /* Two engines may differ in the last bits of sin, cos, atan2, pow and hypot.
@@ -139,6 +151,41 @@ g.drawSeed = () => null;
 g.state = 'title';
 g.start();
 check('none to give: the run starts anyway, with a seed of its own', g.state === 'playing' && g.replay().t === null);
+
+/* A new run starts from nothing, also when the last one ended close to a body. */
+const second = new SK.Game();
+second.tutorialDone = true;
+second.start(5);
+for (let i = 0; i < 20000 && !second.predict.node; i++) second._tick();
+const near = !!second.predict.node;
+second.state = 'title';
+second.start(5);
+second.action();
+second._tick();
+const fresh = new SK.Game();
+fresh.tutorialDone = true;
+fresh.start(5);
+fresh.action();
+fresh._tick();
+check('a tap before the first tick is graded the same in a first and in a second run',
+  near && JSON.stringify(second.telemetry()) === JSON.stringify(fresh.telemetry()), JSON.stringify(second.telemetry()));
+
+/* The game's own maths: right to the last few bits, and never stuck. */
+const unlike = [];
+const agree = (name, got, want) => { if (!(Object.is(got, want) || Math.abs(got - want) <= 1e-14 * Math.max(1, Math.abs(want)))) unlike.push(`${name}: ${got} for ${want}`); };
+for (let i = -4000; i <= 4000; i++) {
+  const x = i * 0.0317;
+  agree(`sin ${x}`, SK.sin(x), Math.sin(x));
+  agree(`cos ${x}`, SK.cos(x), Math.cos(x));
+  agree(`atan2 ${x}`, SK.atan2(x, 7 - i % 15), Math.atan2(x, 7 - i % 15));
+  agree(`pow ${x}`, SK.pow(2, x / 10), Math.pow(2, x / 10));
+}
+for (const b of [0, -1, Infinity, -Infinity, NaN]) agree(`pow of ${b}`, SK.pow(b, 0.5), Math.pow(b, 0.5));
+check('sine, cosine, angle and power agree with the built-in ones', unlike.length === 0, unlike.slice(0, 3).join('; '));
+
+/* Two taps closer than this are one. No recording has a pair that close. */
+const tap = after => { second.lastActionT = 1; second.time = 1 + after; second.queuedAction = false; second.action(); return second.queuedAction; };
+check('the second of two taps counts from 40 ms on', !tap(0.0399) && tap(0.0401));
 g.relGaps = Array(MAX_RELEASES + 1).fill(1);
 check('a recording that grew too long is left out', g.replay() === null);
 

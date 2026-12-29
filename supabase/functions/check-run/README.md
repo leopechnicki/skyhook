@@ -21,7 +21,9 @@ for drawing and particles. `test/replay.mjs` fails if one slips in.
 ## When the simulation changes
 
 Any change that can end the same taps on the same seed differently is a new
-simulation. `test/replay.mjs` fails when it happens.
+simulation. `test/replay.mjs` fails when one of its recorded runs comes out
+differently. They cover each way a run can end, the tutorial with and without a
+miss, and hours of play, but not every line: think, do not only run the test.
 
 1. Raise `SK.SIM` in `js/game.js`.
 2. Record new runs: `npx playwright install firefox webkit`, then

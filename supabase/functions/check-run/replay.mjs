@@ -70,9 +70,9 @@ export function badReplay(rec) {
 
 /* Play it. Returns what the game says at the end, or null when the recording
    does not end the way a run ends: exactly at tick n, with every release used and
-   logged again at the tick it came from. */
-export function play(SK, rec) {
-  const g = new SK.Game();
+   logged again at the tick it came from. `g` is there for a test that wants to
+   look at the game afterwards. */
+export function play(SK, rec, g = new SK.Game()) {
   g.tutorialDone = !rec.tut;
   g.start(rec.s);
 
