@@ -1977,6 +1977,13 @@ const WRONG = 'the-one-somebody-else-guessed';
     check('at most five accounts have seeds on one device, the latest ones', kept.length === 5 && kept.includes('g') && !kept.includes('ann'), kept.join());
   }
   {
+    /* The lists are kept by account id, whatever the id is. */
+    const w = world(); await w.signIn('__proto__'); await w.Online.loadSeeds();
+    const got = w.Online.drawSeed() || {};
+    check('an id that is also a name of the language gets a list like any other', got.owner === '__proto__' &&
+      Object.keys(w.stored('skyhook.seeds') || {}).includes('__proto__'), JSON.stringify(got));
+  }
+  {
     const w = world({ seeds: false });
     for (let i = 0; i < 5; i++) { w.Online.drawSeed(); await wait(2); }
     check('a server that has none is asked once in thirty seconds', w.of('/rpc/run_seeds').length === 1);

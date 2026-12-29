@@ -847,9 +847,12 @@
     return String((run && run.owner) || (session && session.user.id) || '');
   }
 
+  /* By account id, in an object that has nothing but its own entries. */
   function owners(key) {
-    var map = readJSON(key);
-    return map && typeof map === 'object' ? map : {};
+    var kept = readJSON(key);
+    var map = Object.create(null);
+    if (kept && typeof kept === 'object') Object.keys(kept).forEach(function (id) { map[id] = kept[id]; });
+    return map;
   }
 
   /* At most OWNERS_MAX accounts per device; the one written longest ago goes. */

@@ -185,7 +185,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/game.js` | 2422 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
 | `js/main.js` | 240 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
-| `js/online.js` | 1966 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
+| `js/online.js` | 1969 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
 | `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
 | `js/ui_ship.js` | 638 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
@@ -198,7 +198,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
 | `test/replay_live.mjs` | 156 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
 | `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
-| `test/online.mjs` | 2130 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
+| `test/online.mjs` | 2137 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 2060 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 296 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
 | `test/moderation_db.mjs` | 292 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
