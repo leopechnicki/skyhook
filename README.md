@@ -189,6 +189,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
+| `test/replay.mjs` | 146 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
+| `test/replay_live.mjs` | 208 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
@@ -216,6 +218,7 @@ npm run test:smoke     # node test/smoke.mjs          - 25 end-to-end checks
 npm run test:headed    # node test/smoke.mjs --headed - watch the bot play
 npm run test:balance   # node test/balance.mjs        - difficulty sweep
 npm run test:world     # node test/world.mjs          - golden world stream (fast, pass/fail)
+npm run test:replay    # node test/replay.mjs         - recorded runs replay exactly (fast, pass/fail)
 npm run test:art       # node test/art_shots.mjs      - planet/star/meteoroid contact sheets
 npm run test:rocket    # node test/rocket_shots.mjs   - rocket orientation + thruster + frame time
 npm run test:online    # node test/online.mjs        - accounts/wire protocol, no browser (fast)
