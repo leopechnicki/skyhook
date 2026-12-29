@@ -27,3 +27,7 @@ LICENSE
 # documentation and DDL, never something the web server should be able to
 # hand to a browser.
 supabase
+
+# Our own build script and what it makes; the web server has no use for them.
+scripts
+dist

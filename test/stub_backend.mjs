@@ -29,13 +29,15 @@ const NAMES = ['nova_kite', 'orbitfox', 'tinycomet', 'pixelmoth', 'zed_01', 'low
  * opts.google       offer Google on the sign-in form
  * opts.admin        the signed-in player is an admin
  * opts.top          the signed-in player already holds #1
+ * opts.held         a saved run is held at first; opts.released: its check lets it go
  * opts.at           the folder the game sits in, '/' or '/some/where/'
  * opts.files        serve these (name -> bytes) and not the working copy */
 export async function startStub(opts = {}) {
-  const o = { online: true, readOnly: false, google: false, admin: false, top: false, at: '/', files: null, ...opts };
+  const o = { online: true, readOnly: false, google: false, admin: false, top: false, held: false, released: false, at: '/', files: null, ...opts };
   const calls = [];
   const missing = [];
   const posted = [];
+  let seeds = 0;
   const paints = [];
   const board = NAMES.map((username, i) => ({
     username, score: Math.round(42000 / (1 + i * 0.55)), hooks: 300 - i * 12, altitude: 9000 - i * 300
@@ -83,7 +85,14 @@ export async function startStub(opts = {}) {
           const mine = board.find(r => r.username === 'testpilot');
           if (!mine) board.push({ username: 'testpilot', score: run.score, hooks: run.hooks, altitude: run.altitude });
           else if (run.score > mine.score) mine.score = run.score;
-          return send(201, [{ flagged: false }]);
+          return send(201, [{ id: posted.length, flagged: o.held }]);
+        }
+        if (p === '/rest/v1/scores') return send(200, [{ flagged: o.held && !o.released }]);
+        if (p === '/functions/v1/check-run') return send(200, { answer: 'done' });
+        if (p === '/rest/v1/rpc/run_seeds') {
+          const mine = req.headers.authorization === 'Bearer stub-access', { p_count: n, p_from: k } = JSON.parse(body);
+          return send(200, Array.from({ length: n }, (_, i) => (mine
+            ? { ticket: 'u.' + ++seeds, seed: seeds } : { ticket: `g.${Math.floor(Date.now() / 86400000)}.${(k + i) % 256}`, seed: 5000 + i })));
         }
         return send(200, null);
       });

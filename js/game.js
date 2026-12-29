@@ -105,6 +105,19 @@
 
   /* ---- simulation --------------------------------------------------- */
   var STEP         = 1 / 120;  // TRUE fixed step. Never subdivided.
+
+  /* The version of the simulation. A recorded run (see replay()) only means
+     something together with the rules it was played under, so ANY change that
+     can end the same taps on the same seed differently must raise this number.
+     test/replay.mjs replays recorded runs and fails when they come out
+     differently, so it notices a change that any of them runs into;
+     supabase/functions/check-run/README.md says what else to do. */
+  SK.SIM = 1;
+
+  /* The mode of js/urgency.js every run is played in; 'off' is the game without
+     it. It is a rule like any other: changing it is a new SK.SIM. */
+  SK.URGENCY = 'off';
+  var LOG_MAX      = 4000;     // releases kept in a run's log
   var MAX_TICKS    = 12;       // ...per rendered frame, then drop the backlog
   var STALL_MAX    = 0.25;     // a longer gap is a stall, not slow rendering
   /* A GAMEPLAY rate guard: two actions this close together on the sim clock
@@ -327,6 +340,15 @@
        dispatchEvent(), __SKYHOOK.tap(), a harness - arrives untrusted. */
     this.inputTrusted = false;
     this.tele = newTelemetry();
+    /* Where the next run's seed comes from when nobody asked for a certain
+       one: a function returning { seed, ticket, owner }, or null for "none at
+       hand". Installed by the UI layer; without it, or on null, the seed is
+       random. It is called inside start(), so it may never wait. */
+    this.drawSeed = null;
+    this.runDraw = null;       // what drawSeed gave the current run
+    this.ticks = 0;            // sim ticks of the current run
+    this.lastRelTick = 0;
+    this.relGaps = [];         // ticks between manual releases, see replay()
 
     /* Tap targets. Hit-tested BEFORE the generic "tap anywhere" action, so a
        button on a still screen cannot be triggered by a stray retry tap.
@@ -418,8 +440,9 @@
     this.predict = { node: null, d: 0, t: 0 };
 
     /* What happens to a player who stays on one body: a mode of
-       js/urgency.js, read at the start of each run. 'off' is the game. */
-    this.urgency = 'off';
+       js/urgency.js, read at the start of each run. A test page may set another
+       one than the game's own; such a run is not recorded (see replay()). */
+    this.urgency = SK.URGENCY;
     this.urg = null;
     this.urgView = null;
 
@@ -442,7 +465,7 @@
   /* ---------------- gravity ----------------------------------------- */
 
   /* Mass -> radius, the single relation every body obeys. */
-  function bodyRadius(mass) { return R_REF * Math.pow(mass, R_EXP); }
+  function bodyRadius(mass) { return R_REF * SK.pow(mass, R_EXP); }
 
   /* Global strength of gravity right now. This is the onboarding ramp and
      nothing else - applied identically on every run, never a hidden
@@ -546,6 +569,13 @@
     this.hooks = 0;
     this.score = 0;
     this.tele = newTelemetry();
+    this.ticks = 0;
+    this.lastRelTick = 0;
+    this.relGaps = [];
+    /* A tap before the first tick is graded with what is left in here. */
+    this.predict.node = null;
+    this.predict.d = 0;
+    this.predict.t = 0;
     this.combo = 1;
     this.altitude = 0;
     this.particles.clear();
@@ -723,8 +753,8 @@
         var hy = my + pny * sgn * offd;
         // Never let a meteoroid sit inside a node's latch ring - that would make
         // the node itself un-hookable.
-        var okA = Math.hypot(hx - top.x, hy - top.y) > top.captureR + 22;
-        var okB = Math.hypot(hx - node.x, hy - node.y) > node.captureR + 22;
+        var okA = SK.hypot(hx - top.x, hy - top.y) > top.captureR + 22;
+        var okB = SK.hypot(hx - node.x, hy - node.y) > node.captureR + 22;
         if (okA && okB) {
           this.meteors.push({ homeX: hx, x: hx, y: hy, amp: 8 + this.rand() * 12, phase: this.rand() * TAU });
         }
@@ -747,13 +777,16 @@
 
   /* ---------------- flow ------------------------------------------- */
 
-  /* `seed` is optional. Precedence: explicit argument > ?seed=N > random.
+  /* `seed` is optional. Precedence: explicit argument > ?seed=N > drawSeed >
+     random.
      Whichever wins is RECORDED, so snapshot() can always hand back the seed
      that actually produced the run you are looking at. */
   Game.prototype.start = function (seed) {
     var s;
+    this.runDraw = null;
     if (seed !== undefined && seed !== null) s = seed >>> 0;
     else if (this.fixedSeed !== null) s = this.fixedSeed;
+    else if ((this.runDraw = this._draw())) s = this.runDraw.seed;
     else s = ((Math.random() * 1e9) | 0) >>> 0;
 
     this.runSeed = s;
@@ -767,6 +800,7 @@
     this.acc = 0;
 
     this.tutorial = !this.tutorialDone;
+    this.runTut = this.tutorial;
     this._resetWorld();
     this.state = 'playing';
     this.newBest = false;
@@ -781,6 +815,15 @@
     this.lockT = 0;
     SK.Audio.resume();
     SK.Audio.start();
+  };
+
+  /* One handed-out seed, or null. Never fatal: a run always starts. */
+  Game.prototype._draw = function () {
+    if (typeof this.drawSeed !== 'function') return null;
+    try {
+      var d = this.drawSeed();
+      return d && typeof d.seed === 'number' && d.seed >= 0 && d.seed === (d.seed >>> 0) ? d : null;
+    } catch (e) { return null; }
   };
 
   /* Used by the balance harness (and anyone debugging) to reach normal
@@ -866,7 +909,9 @@
       hooks: this.hooks,
       altitude: this.altitude,
       durationMs: Math.round(this.time * 1000),
-      telemetry: this.telemetry()
+      telemetry: this.telemetry(),
+      replay: this.replay(),
+      owner: this.runDraw ? this.runDraw.owner : undefined
     });
   };
 
@@ -1018,7 +1063,7 @@
        the body's own orbital velocity, v = sqrt(mu/r): let go of a star and
        you leave far faster than you ever would off a planet. */
     p.speed = this._vTan(p);
-    var sn = Math.sin(p.ang), cs = Math.cos(p.ang);
+    var sn = SK.sin(p.ang), cs = SK.cos(p.ang);
     p.x = n.x + cs * p.r;
     p.y = n.y + sn * p.r;
     p.vx = -sn * p.dir * p.speed;
@@ -1086,7 +1131,7 @@
     var bestK = null, bestPerp = Infinity;
     for (var k = -TELE_WIN; k <= TELE_WIN; k++) {
       var a = p.ang + w * k;
-      var cs = Math.cos(a), sn = Math.sin(a);
+      var cs = SK.cos(a), sn = SK.sin(a);
       var ux = -sn * p.dir, uy = cs * p.dir;
       var ax = nd.x - (n.x + cs * p.r), ay = nd.y - (n.y + sn * p.r);
       if (ax * ux + ay * uy <= 0) continue;
@@ -1105,6 +1150,20 @@
     var t = this.tele;
     return { v: t.v, hz: t.hz, n: t.n, syn: t.syn, rel: t.rel, miss: t.miss,
              forced: t.forced, off: t.off.slice() };
+  };
+
+  /* Everything that decided this run, and nothing else: the seed, whether it
+     began in the tutorial, and the ticks at which the player let go. Playing
+     that again gives the same run. Null when the run outgrew the log, or was
+     played in another mode of js/urgency.js than SK.SIM stands for.
+       v   format of this object       sim  SK.SIM it was played with
+       t   ticket of the seed, or null s    the seed
+       tut 1 = began in the tutorial   n    ticks until the run ended
+       r   ticks between releases (the first counted from the start) */
+  Game.prototype.replay = function () {
+    if (this.relGaps.length > LOG_MAX || (this.urg ? this.urg.mode : 'off') !== SK.URGENCY) return null;
+    return { v: 1, sim: SK.SIM, t: this.runDraw ? this.runDraw.ticket : null, s: this.runSeed,
+             tut: this.runTut ? 1 : 0, n: this.ticks, r: this.relGaps.slice() };
   };
 
   Game.prototype._hook = function (node, d) {
@@ -1129,10 +1188,10 @@
          velocity and keep the orbit direction we already had. */
       var vl = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
       var ux = p.vx / vl, uy = p.vy / vl;
-      p.ang = p.dir > 0 ? Math.atan2(-ux, uy) : Math.atan2(ux, -uy);
+      p.ang = p.dir > 0 ? SK.atan2(-ux, uy) : SK.atan2(ux, -uy);
       p.r = Math.max(d, 0.001);
     } else {
-      p.ang = Math.atan2(dy, dx);
+      p.ang = SK.atan2(dy, dx);
       p.dir = cross >= 0 ? 1 : -1;
     }
 
@@ -1211,7 +1270,7 @@
     var p = this.player;
     if (p.mode !== 'orbit' || !p.node) return out;
 
-    var sn = Math.sin(p.ang), cs = Math.cos(p.ang);
+    var sn = SK.sin(p.ang), cs = SK.cos(p.ang);
     var rx = p.node.x + cs * p.r, ry = p.node.y + sn * p.r;
     var ux = -sn * p.dir, uy = cs * p.dir;
     /* The flight timer is gone, so "reach" is no longer a rule of the sim -
@@ -1254,8 +1313,8 @@
           p.r += clamp(rdiff, -rmove, rmove);
         }
       }
-      p.x = n.x + Math.cos(p.ang) * p.r;
-      p.y = n.y + Math.sin(p.ang) * p.r;
+      p.x = n.x + SK.cos(p.ang) * p.r;
+      p.y = n.y + SK.sin(p.ang) * p.r;
       if (this.urg && this.urg.touched()) end = 'sank';
       if (end) { this.die(end); return; }
 
@@ -1338,7 +1397,7 @@
        neither skip a pickup nor tunnel through a hazard. */
     for (i = 0; i < this.meteors.length; i++) {
       var m = this.meteors[i];
-      m.x = m.homeX + Math.sin(this.time * 0.9 + m.phase) * m.amp;
+      m.x = m.homeX + SK.sin(this.time * 0.9 + m.phase) * m.amp;
       var mr = METEOR_R + PLAYER_R;
       if (segDist2(ox, oy, p.x, p.y, m.x, m.y) < mr * mr) { this.die('meteor'); return; }
     }
@@ -1399,11 +1458,14 @@
     if (this.queuedAction) {
       this.queuedAction = false;
       if (this.player.mode === 'orbit') {
+        if (this.relGaps.length <= LOG_MAX) this.relGaps.push(this.ticks - this.lastRelTick);
+        this.lastRelTick = this.ticks;
         this._teleRelease();
         this._release(false);
         this.hitstop = 0;
       }
     }
+    this.ticks++;
 
     if (this.hitstop > 0) {
       this.hitstop -= dt;

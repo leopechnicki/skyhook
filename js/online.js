@@ -32,7 +32,10 @@
 
   /* ---------------------------------------------------------------- keys */
   var K_SESSION = 'skyhook.session';
-  var K_PENDING = 'skyhook.pendingRun';
+  var K_PENDING = 'skyhook.pendingRun';   // the unsent run of a guest
+  var K_UNSENT = 'skyhook.unsentRuns';    // ...and of each account: { id: { run, at } }
+  var K_SEEDS = 'skyhook.seeds';          // seeds for the next runs, see drawSeed
+  var K_CHECKS = 'skyhook.runChecks';     // saved runs whose check has not answered
   var K_VERIFIER = 'skyhook.pkceVerifier';
 
   var TIMEOUT_MS = 12000;
@@ -45,6 +48,17 @@
      arriving, not by a regex nobody can get right. This only catches typos. */
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var PASSWORD_MIN = 8;
+
+  var OWNERS_MAX = 5;          // accounts with an unsent run, or seeds, on one device
+  var SEEDS_LOW = 4;           // fewer left than this: ask for more
+  var SEEDS_ASK = 10;
+  var SEEDS_PAUSE_MS = 30000;  // after an answer without seeds
+  var GUEST_LIST = 256;        // length of the guests' list of a day
+  var GUEST_DAYS = 29;         // a guest's seed is not used after this
+  var CHECKS_MAX = 5;
+  var CHECK_WAIT_MS = 8000;    // how long a held run waits for its check
+  var CHECK_BUSY_MS = 2000;
+  var REPLAY_MAX = 4000;       // releases, LOG_MAX in js/game.js
 
   /* ------------------------------------------------------------- helpers */
 
@@ -364,7 +378,7 @@
 
   var cfg = null;              // normalised config, or null when disabled
   var session = null;          // { access_token, refresh_token, expires_at, user }
-  var listeners = { auth: [], error: [], pending: [], recovery: [] };
+  var listeners = { auth: [], error: [], sending: [], pending: [], recovery: [] };
   var refreshing = null;       // in-flight refresh promise, shared
   /* True between "the player came back through a recovery link" and "they set
      a new password". The session is real and usable in that window - GoTrue
@@ -567,6 +581,7 @@
 
   function setSession(next) {
     session = next;
+    askAfter = 0;
     persist();
     emit('auth', publicState());
   }
@@ -749,7 +764,24 @@
     };
     var tel = cleanTelemetry(run.telemetry);
     if (tel) out.telemetry = tel;
+    var rep = cleanReplay(run.replay);
+    if (rep) out.replay = rep;
     return out;
+  }
+
+  /* What js/game.js replay() recorded, reduced to exactly the fields the
+     server reads. Null - and the run is sent without it - when it is not that. */
+  function cleanReplay(r) {
+    if (!r || typeof r !== 'object' || !r.r || typeof r.r.length !== 'number' || r.r.length > REPLAY_MAX) return null;
+    function whole(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v; }
+    if (!whole(r.v) || !whole(r.sim) || !whole(r.s) || !whole(r.n)) return null;
+    var gaps = [];
+    for (var i = 0; i < r.r.length; i++) {
+      if (!whole(r.r[i])) return null;
+      gaps.push(r.r[i]);
+    }
+    return { v: r.v, sim: r.sim, t: typeof r.t === 'string' ? r.t.slice(0, 40) : null, s: r.s,
+             tut: r.tut ? 1 : 0, n: r.n, r: gaps };
   }
 
   /* ------------------------------------------------------- bot review */
@@ -804,6 +836,179 @@
     return reasons;
   }
 
+  /* --------------------------------------------------------- unsent runs */
+
+  /* A run waits under the player it belongs to, so that one player's run never
+     replaces another's on a shared device and is never sent for somebody else.
+     That player is the account whose seed the run was played on, or else the
+     account signed in when it ended; with neither it is a guest's. A guest's
+     run is sent for whoever signs in next, as it always was. */
+  function ownerOf(run) {
+    return String((run && run.owner) || (session && session.user.id) || '');
+  }
+
+  /* By account id, in an object that has nothing but its own entries. */
+  function owners(key) {
+    var kept = readJSON(key);
+    var map = Object.create(null);
+    if (kept && typeof kept === 'object') Object.keys(kept).forEach(function (id) { map[id] = kept[id]; });
+    return map;
+  }
+
+  /* At most OWNERS_MAX accounts per device; the one written longest ago goes. */
+  function writeOwners(key, map) {
+    var ids = Object.keys(map).filter(function (k) { return k !== 'guest'; });
+    ids.sort(function (a, b) { return (map[b].at || 0) - (map[a].at || 0); });
+    ids.slice(OWNERS_MAX).forEach(function (id) { delete map[id]; });
+    if (Object.keys(map).length) writeJSON(key, map); else clearKey(key);
+  }
+
+  function unsent(owner) {
+    if (!owner) return readJSON(K_PENDING);
+    var slot = owners(K_UNSENT)[owner];
+    return (slot && slot.run) || null;
+  }
+
+  function dropOwner(key, owner) {
+    var map = owners(key);
+    delete map[owner];
+    writeOwners(key, map);
+  }
+
+  function dropUnsent(owner) {
+    if (owner) dropOwner(K_UNSENT, owner); else clearKey(K_PENDING);
+  }
+
+  /* The one that would be sent now, or as soon as somebody signs in. */
+  function nextUnsent() {
+    var id = session && session.user.id;
+    return (id && unsent(id)) || unsent('');
+  }
+
+  /* ------------------------------------------------- seeds for the next runs
+   *
+   * A few are kept on the device, so that starting a run never waits for the
+   * network (supabase/schema.sql section 3d hands them out). With none left the
+   * game makes up its own seed, and the run is played and saved all the same. */
+  var asking = false;
+  var askAfter = 0;
+
+  function loadSeeds() {
+    if (!cfg || cfg.readOnlyScores || asking || now() < askAfter) return Promise.resolve(false);
+    var id = (session && session.user.id) || '';
+    var mine = owners(K_SEEDS)[id || 'guest'] || {};
+    if (mine.list && mine.list.length >= SEEDS_LOW) return Promise.resolve(false);
+    if (!id && mine.count >= GUEST_LIST && mine.day === Math.floor(now() / 86400000)) return Promise.resolve(false);
+    /* Every device begins somewhere else in the guests' list, so that a phone
+       and a laptop of one player rarely play the same entry. */
+    var from = mine.next >= 0 ? mine.next : Math.floor(Math.random() * GUEST_LIST);
+
+    function ask(token) {
+      return request('/rest/v1/rpc/run_seeds', { method: 'POST', token: token,
+        body: { p_count: SEEDS_ASK, p_from: id ? 0 : from } });
+    }
+    asking = true;
+    return (session ? withToken(function (token) {
+      if (session.user.id !== id) throw new Error('another account');
+      return ask(token);
+    }) : ask()).then(function (rows) {
+      asking = false;
+      return keepSeeds(id, from, rows || []);
+    }).then(function (added) {
+      if (!added) askAfter = now() + SEEDS_PAUSE_MS;
+      return added > 0;
+    }, function () {
+      asking = false;
+      askAfter = now() + SEEDS_PAUSE_MS;
+      return false;
+    });
+  }
+
+  function keepSeeds(id, from, rows) {
+    var map = owners(K_SEEDS);
+    var mine = map[id || 'guest'] || {};
+    var list = mine.list || [];
+    var had = list.length;
+    rows.forEach(function (row) {
+      var t = String((row && row.ticket) || ''), s = Number(row && row.seed);
+      if (!t || !(s >= 0) || s !== (s >>> 0)) return;
+      if (!id) {
+        /* Never the same entry twice in one day. */
+        var day = parseInt(t.split('.')[1], 10);
+        if (mine.day !== day) { mine.day = day; mine.count = 0; }
+        if (mine.count >= GUEST_LIST) return;
+        mine.count++;
+        mine.next = (parseInt(t.split('.')[2], 10) + 1) % GUEST_LIST;
+      }
+      list.push([t, s]);
+    });
+    mine.list = list;
+    mine.at = now();
+    map[id || 'guest'] = mine;
+    writeOwners(K_SEEDS, map);
+    return list.length - had;
+  }
+
+  /* Called by the game when a run starts: { seed, ticket, owner } or null. */
+  function takeSeed(id) {
+    var map = owners(K_SEEDS);
+    var mine = map[id || 'guest'];
+    var oldest = Math.floor(now() / 86400000) - GUEST_DAYS;
+    var got = null;
+    while (!got && mine && mine.list && mine.list.length) {
+      got = mine.list.shift();
+      if (!id && parseInt(String(got[0]).split('.')[1], 10) < oldest) got = null;
+    }
+    if (!got) return null;
+    mine.at = now();
+    writeOwners(K_SEEDS, map);
+    return { seed: got[1], ticket: got[0], owner: id || undefined };
+  }
+
+  /* ------------------------------------------------------ the run check
+   *
+   * The server plays every saved run again (supabase/functions/check-run).
+   * Asking for it is all there is to do here. An answer that did not come is
+   * asked for again at the next start, or when the board is opened. */
+  function askCheck(id) {
+    return request('/functions/v1/check-run', { method: 'POST', body: { id: id } }).then(function (data) {
+      var word = String((data && data.answer) || 'later');
+      if (word === 'done' || word === 'duplicate') {
+        writeChecks(openChecks().filter(function (x) { return x !== id; }));
+      }
+      return word;
+    });
+  }
+
+  function openChecks() {
+    var list = readJSON(K_CHECKS);
+    return list && list.filter ? list.filter(function (x) { return typeof x === 'number'; }) : [];
+  }
+
+  function writeChecks(list) {
+    if (list.length) writeJSON(K_CHECKS, list.slice(-CHECKS_MAX)); else clearKey(K_CHECKS);
+  }
+
+  /* Resolves with whether the run is held in the end. A run that is on the
+     board already does not wait: only a held one may still be released. */
+  function settle(id, held) {
+    writeChecks(openChecks().concat(id));
+    var asked = askCheck(id);
+    if (!held) { asked.catch(noop); return Promise.resolve(false); }
+    function pause(ms, word) {
+      return new Promise(function (ok) { setTimeout(function () { ok(word); }, ms); });
+    }
+    /* "later": another call is playing this run right now. */
+    var known = asked.then(function (word) { return word === 'later' ? pause(CHECK_BUSY_MS, word) : word; });
+    return Promise.race([known, pause(CHECK_WAIT_MS, 'later')]).then(function (word) {
+      /* The same run is saved already: this was a resend after a lost answer. */
+      if (word === 'duplicate') return false;
+      return withToken(function (token) {
+        return request('/rest/v1/scores?select=flagged&id=eq.' + id, { token: token });
+      }).then(function (rows) { return !(rows && rows[0] && rows[0].flagged === false); });
+    }).catch(function () { return true; });
+  }
+
   /* ------------------------------------------------------------ public API */
 
   function publicState() {
@@ -812,7 +1017,7 @@
       signedIn: !!session,
       username: (session && session.user.username) || '',
       email: (session && session.user.email) || '',
-      hasPending: !!readJSON(K_PENDING),
+      hasPending: !!nextUnsent(),
       recovering: recovering,
       /* Surfaced so the UI can tell the player why their score did not go up,
          instead of leaving them to conclude the leaderboard is broken. */
@@ -829,6 +1034,8 @@
       adminFor = null;
       refreshing = null;
       recovering = false;
+      asking = false;
+      askAfter = 0;
       if (!cfg) return false;
       var saved = readJSON(K_SESSION);
       if (saved && saved.access_token && saved.refresh_token) {
@@ -1390,26 +1597,33 @@
           reason: 'Staging build - scores are not saved to the leaderboard.'
         });
       }
+      var owner = ownerOf(run);
       if (!session) {
-        queuePending(run);
-        return Promise.resolve({ submitted: false, queued: true, reason: 'not signed in' });
+        return Promise.resolve({ submitted: false, queued: queuePending(run, owner), reason: 'not signed in' });
       }
+      if (owner !== session.user.id) {
+        return Promise.resolve({ submitted: false, queued: queuePending(run, owner), reason: 'played by another account' });
+      }
+      var body = payloadFor(run);
       return withToken(function (token) {
         /* Ask for the one column the server decided, so a run held for bot
            review can say so instead of reporting a rank that does not
            include it. This hands a bot a yes/no on each run - but so does
            simply reading the public board, so it gives away nothing new,
            and a human caught by a false positive deserves to be told. */
-        return request('/rest/v1/scores?select=flagged', {
+        return request('/rest/v1/scores?select=id,flagged', {
           method: 'POST',
           token: token,
           headers: { Prefer: 'return=representation' },
-          body: payloadFor(run)
+          body: body
         });
       }).then(function (rows) {
         var row = rows && rows.length ? rows[0] : rows;
         var held = !!(row && row.flagged === true);
-        return { submitted: true, queued: false, reason: '', flagged: held };
+        var id = row ? Number(row.id) : 0;
+        return (body.replay && id > 0 ? settle(id, held) : Promise.resolve(held)).then(function (still) {
+          return { submitted: true, queued: false, reason: '', flagged: still };
+        });
       }, function (err) {
         var status = err && err.status;
         /* 4xx other than auth means the server judged the run itself - a
@@ -1419,28 +1633,61 @@
           return { submitted: false, queued: false, reason: friendly(err, 'Score refused.'),
                    code: (err && err.code) || '' };
         }
-        queuePending(run);
-        return { submitted: false, queued: true, reason: friendly(err, 'Saved on this device for now.') };
+        var kept = queuePending(run, owner);
+        return { submitted: false, queued: kept, reason: kept ? friendly(err, 'Saved on this device for now.')
+          : 'This device has no room to keep the run.' };
       });
     },
 
+    /* Sends what this account may send: its own unsent run and a guest's. */
     flushPending: function () {
-      var pending = readJSON(K_PENDING);
-      if (!pending || !cfg || !session) return Promise.resolve(false);
-      /* Returning early WITHOUT clearing the key. submitRun would refuse the
-         run anyway, but this function wipes the pending slot before it asks -
-         so falling through would silently destroy a run the player is still
+      if (!cfg || !session) return Promise.resolve(false);
+      /* Returning early WITHOUT clearing anything. submitRun would refuse the
+         run anyway, but this function wipes the slot before it asks - so
+         falling through would silently destroy a run the player is still
          owed, for no gain. Read-only means "change nothing", including the
          contents of localStorage. */
       if (cfg.readOnlyScores) return Promise.resolve(false);
-      clearKey(K_PENDING);
-      return this.submitRun(pending).then(function (res) {
-        emit('pending', res);
-        return !!res.submitted;
+      var self = this;
+      var id = session.user.id;
+      var runs = [];
+      (id ? [id, ''] : ['']).forEach(function (owner) {
+        var run = unsent(owner);
+        if (!run) return;
+        dropUnsent(owner);
+        if (owner) run.owner = owner;
+        runs.push(run);
       });
+      if (!runs.length) return Promise.resolve(false);
+      emit('sending', runs.length);
+      return Promise.all(runs.map(function (run) {
+        return self.submitRun(run).then(function (res) {
+          emit('pending', res);
+          return !!res.submitted;
+        });
+      })).then(function (all) { return all.indexOf(true) >= 0; });
     },
 
-    pendingRun: function () { return readJSON(K_PENDING); },
+    pendingRun: function () { return nextUnsent(); },
+
+    /* For js/game.js (Game.drawSeed). Never waits; asks for more by the way. */
+    drawSeed: function () {
+      if (!cfg || cfg.readOnlyScores) return null;
+      var id = (session && session.user.id) || '';
+      var got = (id && takeSeed(id)) || takeSeed('');
+      loadSeeds();
+      return got;
+    },
+    loadSeeds: loadSeeds,
+
+    /* Ask again about the runs whose check has not answered yet, one after the
+       other, until one fails. */
+    recheck: function () {
+      if (!cfg || cfg.readOnlyScores) return Promise.resolve();
+      return openChecks().reduce(function (before, id) {
+        return before.then(function () { return askCheck(id); });
+      }, Promise.resolve()).then(noop, noop);
+    },
 
     topScores: function (limit) {
       if (!cfg) return Promise.reject(new Error('offline'));
@@ -1615,8 +1862,9 @@
      *
      * On success - true (deleted now) or false (already gone, a retry after a
      * dropped response) - this device stops being that account: the session
-     * is dropped, and so is any parked run, which would otherwise be sent
-     * under the NEXT account to sign in here. Local-only data (best score,
+     * is dropped, and so are its unsent run and its seeds, and a guest's
+     * unsent run, which would otherwise be sent under the NEXT account to sign
+     * in here. Another account's stay. Local-only data (best score,
      * ship paint) stays: it was never the account's, it is the device's.
      * On failure nothing local changes, so the player is still signed in and
      * the message can truthfully say nothing was deleted. */
@@ -1629,7 +1877,8 @@
         if (session && session.user && session.user.id === id) {
           recovering = false;
           adminFor = null;
-          clearKey(K_PENDING);
+          dropUnsent('');
+          if (id) { dropUnsent(id); dropOwner(K_SEEDS, id); }
           setSession(null);
         }
         return gone === true;
@@ -1661,10 +1910,12 @@
 
   /* Keep only the best unsent run. A queue of every failed submission would
      grow without bound in a tunnel and replay a hundred mediocre runs on the
-     other side; the player only cares that their best one counted. */
-  function queuePending(run) {
-    var prev = readJSON(K_PENDING);
-    if (prev && prev.score >= run.score) return;
+     other side; the player only cares that their best one counted. The answer
+     is whether the device took it: Store.set() never says that its storage
+     is full, and nobody should read "saved here" for a run that is gone. */
+  function queuePending(run, owner) {
+    var prev = unsent(owner);
+    if (prev && prev.score >= run.score) return true;
     var parked = {
       score: Math.floor(run.score),
       hooks: Math.floor(run.hooks),
@@ -1675,7 +1926,17 @@
        would send every parked run to the review queue as no_telemetry. */
     var tel = cleanTelemetry(run.telemetry);
     if (tel) parked.telemetry = tel;
-    writeJSON(K_PENDING, parked);
+    var rep = cleanReplay(run.replay);
+    if (rep) parked.replay = rep;
+    if (owner) {
+      var map = owners(K_UNSENT);
+      map[owner] = { run: parked, at: now() };
+      writeOwners(K_UNSENT, map);
+    } else {
+      writeJSON(K_PENDING, parked);
+    }
+    var kept = unsent(owner);
+    return !!kept && kept.score === parked.score;
   }
 
   /* "This address already has an account" arrives under more than one code

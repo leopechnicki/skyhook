@@ -5,7 +5,8 @@
  *   - staying on one body ends, and never sooner than promised;
  *   - nothing happens in flight, in the tutorial, on an amber body, in pause;
  *   - one release stops it, and it is still an ordinary shot;
- *   - the same seed and the same taps give the same run at any frame rate.
+ *   - the same seed and the same taps give the same run at any frame rate, and
+ *     on the server (supabase/functions/check-run).
  *
  * Run:  node test/urgency.mjs
  */
@@ -13,6 +14,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadGame, play } from '../supabase/functions/check-run/replay.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STEP = 1 / 120;
@@ -232,6 +234,40 @@ function landing(q) {
 for (const mode of MODES) {
   const runs = [30, 60, 144, 240].map(hz => trace(SK, mode, 4242, { hz, tap: aimer(7) }));
   check(`${mode}: 30, 60, 144 and 240 Hz play the same run`, new Set(runs).size === 1);
+}
+
+/* ---- the server plays it again ------------------------------------------- */
+{
+  const script = f => new Function('window', 'document', 'navigator', 'Math', fs.readFileSync(path.join(ROOT, 'js', f), 'utf8'));
+  const scripts = { utils: script('utils.js'), urgency: script('urgency.js'), game: script('game.js') };
+  /* An engine with other trigonometry: the rules must not use it. */
+  const other = Object.create(Math);
+  for (const f of ['sin', 'cos', 'atan2', 'pow', 'hypot']) other[f] = (...a) => Math[f](...a) * 0.6 + 0.3;
+  const servers = [loadGame(scripts), loadGame(scripts, other)];
+  const seen = g => JSON.stringify([g.cause, g.score, g.hooks, g.altitude, Math.round(g.time * 1000)]);
+  const ends = { star: 'nova', orbit: 'sank', both: 'sank' };
+  for (const mode of MODES) {
+    let same = 0, all = 0;
+    for (const seed of [4242, 1, 99991]) for (const hz of [60, 144]) {
+      const aim = aimer(2);
+      const { g } = run(SK, mode, seed, { hz, cap: 300, tap: x => x.hooks < 4 && aim(x) });
+      const rec = { v: 1, sim: SK.SIM, s: g.runSeed, tut: 0, n: g.ticks, r: g.relGaps.slice() };
+      for (const S of servers) {
+        const again = new S.Game();
+        again.urgency = mode;
+        all++;
+        if (g.cause === ends[mode] && play(S, rec, again) && seen(again) === seen(g)) same++;
+      }
+    }
+    check(`${mode}: the server's replay ends the same, by '${ends[mode]}'`, same === all, `${same} of ${all}`);
+  }
+
+  const kept = m => run(SK, m, 7, { cap: 1 }).g.replay() !== null;
+  check('only a run in the mode of the game itself is recorded', kept('off') && !MODES.some(kept));
+  const on = { ...scripts, game: (...a) => { scripts.game(...a); a[0].SK.URGENCY = 'both'; } };
+  let refused = '';
+  try { loadGame({ ...on, urgency: undefined }); } catch (e) { refused = e.message; }
+  check('a server without the rules says so', /urgency\.js is missing/.test(refused) && !!loadGame(on));
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

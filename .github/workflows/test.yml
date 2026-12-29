@@ -52,6 +52,12 @@ jobs:
       - name: World stream (physics unchanged)
         run: node test/world.mjs
 
+      # A recorded run, played again without a screen, gives the same run: 48
+      # recordings from Chromium, Firefox and WebKit, to the last release. It
+      # also fails when the simulation changed and SK.SIM did not.
+      - name: Recorded runs replay exactly
+        run: node test/replay.mjs
+
       # --ci is what makes this a gate rather than a printout: it exits
       # non-zero on losability failure only. The long-standing "skill gradient
       # TOO FLAT" readout is reported as a warning and does NOT fail the build
@@ -120,6 +126,13 @@ jobs:
       # anon and admins refused.
       - name: Self-service account deletion on Postgres
         run: node test/account_delete_db.mjs
+
+      # The run check, both halves of it: the schema on the same Postgres and
+      # the function as it is deployed, built here from js/game.js. Every state
+      # a run can end in, that nothing which breaks costs a player a run, and
+      # what each role may call.
+      - name: Run check (schema and function together)
+        run: node test/check_run_db.mjs
 
       # The one canonical origin, both halves of it. index.html has to DECLARE
       # https://skyhookplay.com rather than have nginx correct it on the way
@@ -236,6 +249,11 @@ jobs:
       # 390x844 phone viewport, and from file:// with no server.
       - name: Smoke (full game loop)
         run: node test/smoke.mjs
+
+      # The same with runs made now: the page in a real browser, two window
+      # sizes, uneven frame rates, stalls, pauses, the live loop, real clicks.
+      - name: Runs recorded in the browser replay exactly
+        run: node test/replay_live.mjs
 
       # The art pass only pays for itself while the whole reachable sprite set
       # fits under CACHE_MAX; one class past it and the game silently goes

@@ -8,8 +8,10 @@
 --
 -- The threat model this file answers
 -- ---------------------------------
--- The game is a static page on GitHub Pages. There is no server of ours in the
--- path, so the browser talks straight to PostgREST with the PUBLIC anon key.
+-- The game is a static page. There is no server of ours in the path of a save,
+-- so the browser talks straight to PostgREST with the PUBLIC anon key. (One
+-- small function of ours, supabase/functions/check-run, looks at a run after
+-- it has been saved: section 3d.)
 -- Anyone can read that key out of js/config.js - it is meant to be public. That
 -- means EVERY rule that matters has to live in this file, enforced by Postgres,
 -- because the client is 100% attacker-controlled. Specifically:
@@ -133,6 +135,9 @@ create index if not exists scores_score_idx
 alter table public.scores add column if not exists telemetry    jsonb;
 alter table public.scores add column if not exists flagged      boolean not null default false;
 alter table public.scores add column if not exists flag_reasons text[]  not null default '{}';
+-- The recording of the run (section 3d). Here and not there, because
+-- scores_review() in section 3b already reads it.
+alter table public.scores add column if not exists replay       jsonb;
 
 -- The ceiling above, restated for a project whose table already exists: the
 -- CREATE TABLE is skipped there, so the constraint has to be replaced by name.
@@ -242,6 +247,7 @@ create trigger scores_rate_limit_trg
 --                       6 plus a quarter of the run. test/botdef.mjs pins it.
 --   no_telemetry        a run without it is either a client older than this
 --                       file or a hand-made POST. Held for review, not refused.
+--   unchecked           the run waits for its check (section 3d).
 --
 -- A flagged run is INSERTED, kept in the ledger, and simply not shown on the
 -- public board. The trigger overwrites whatever flagged / flag_reasons the
@@ -254,14 +260,16 @@ create trigger scores_rate_limit_trg
 -- error, and in this game timing error IS score (see test/botdef.mjs: the
 -- same player loses most of its points going from 8 ms to 20 ms of spread).
 
-create or replace function public.scores_review()
-returns trigger
+-- The rules, in one place: the trigger below reads them when a run is saved,
+-- the run check (section 3d) reads them again with the releases it has seen.
+create or replace function public.run_reasons(p_hooks integer, p_telemetry jsonb)
+returns text[]
 language plpgsql
-security definer
+immutable
 set search_path = public, pg_temp
 as $$
 declare
-  tel     jsonb := new.telemetry;
+  tel     jsonb := p_telemetry;
   reasons text[] := '{}';
   n_in    numeric;
   n_syn   numeric;
@@ -291,10 +299,10 @@ begin
       if n_syn > 0 then
         reasons := array_append(reasons, 'synthetic_input');
       end if;
-      if new.hooks > n_rel + n_force + 1 or n_rel > n_in then
+      if p_hooks > n_rel + n_force + 1 or n_rel > n_in then
         reasons := array_append(reasons, 'telemetry_mismatch');
       end if;
-      if listed < 0.75 * least(400, new.hooks - 1) - 6 then
+      if listed < 0.75 * least(400, p_hooks - 1) - 6 then
         reasons := array_append(reasons, 'telemetry_incomplete');
       end if;
       if graded >= 25 and core >= 0.9 * graded then
@@ -305,6 +313,44 @@ begin
       -- telemetry did not come from the game. Flag, do not refuse the row.
       reasons := array_append(reasons, 'telemetry_malformed');
     end;
+  end if;
+
+  return reasons;
+end;
+$$;
+
+create or replace function public.scores_review()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  reasons text[] := public.run_reasons(new.hooks, new.telemetry);
+  must    boolean;
+begin
+  -- The replay (section 3d): kept when it is an object of a sensible size,
+  -- else only the reason why not. Whatever goes wrong here, the run is saved.
+  begin
+    if new.replay is not null then
+      if octet_length(new.replay::text) > 24576 then
+        new.replay := '{"dropped": "too_long"}'::jsonb;
+      elsif jsonb_typeof(new.replay) <> 'object' then
+        new.replay := '{"dropped": "malformed"}'::jsonb;
+      end if;
+    end if;
+  exception when others then
+    new.replay := null;
+  end;
+
+  -- A switch that cannot be read counts as on: the run waits.
+  begin
+    select p.require_match into strict must from public.run_policy p;
+  exception when others then
+    must := true;
+  end;
+  if must then
+    reasons := array_append(reasons, 'unchecked');
   end if;
 
   new.flag_reasons := reasons;
@@ -388,6 +434,442 @@ drop trigger if exists scores_ban_guard_trg on public.scores;
 create trigger scores_ban_guard_trg
   before insert on public.scores
   for each row execute function public.scores_ban_guard();
+
+-- ---------------------------------------------------------------------------
+-- 3d. The run check - a saved run is played again
+-- ---------------------------------------------------------------------------
+-- The game sends, with every run, what decided it (js/game.js replay()):
+--
+--   { v, sim, t, s, tut, n, r: [int, ...] }
+--     sim   version of the simulation     n    ticks until the run ended
+--     t     ticket of the seed, or null   r    ticks between releases
+--     s     the seed                      tut  1 = began in the tutorial
+--
+-- The function supabase/functions/check-run plays that again with the game's
+-- own code and writes down what came out. The player never waits for it and a
+-- run is saved whatever happens to the check: each step below that runs while
+-- a score is being saved catches its own errors.
+--
+-- One row per run in run_checks. Its state:
+--   pending       not checked yet
+--   absent        the run came without a replay (an older version of the game)
+--   clear         same score, hooks, altitude and time, on a seed that was
+--                 handed out to this player and not used before
+--   no_ticket     the same run, on a seed the game made up itself (offline)
+--   bad_ticket    the ticket does not belong to this player, day or seed
+--   duplicate     this very run is already saved: a resend after a lost answer
+--   reused        another run by this player on the same ticket
+--   copied        a run like this one is already saved for another player
+--   too_early     longer than the time since the seed was handed out
+--   mismatch      another result than the saved one
+--   malformed, too_long   the replay cannot be read, or is over the limits
+--   unknown_sim   a simulation this function does not have yet; checked again
+--                 by the first one that has it
+--   stuck         three attempts did not finish. To try again:
+--     update public.run_checks set state = 'pending', attempts = 0,
+--            leased_until = null where state = 'stuck';
+
+create index if not exists scores_replay_idx
+  on public.scores (id) where replay is not null;
+
+create table if not exists public.run_checks (
+  score_id     bigint primary key references public.scores (id) on delete cascade,
+  user_id      uuid not null,
+  state        text not null,
+  ticket       text,
+  sim          integer,
+  attempts     integer not null default 0,
+  leased_until timestamptz,
+  got          jsonb,
+  build        text,
+  browser      text,
+  created_at   timestamptz not null default now(),
+  settled_at   timestamptz,
+  constraint run_checks_state check (state in ('pending', 'absent', 'clear',
+    'no_ticket', 'bad_ticket', 'duplicate', 'reused', 'copied', 'too_early',
+    'mismatch', 'malformed', 'too_long', 'unknown_sim', 'stuck'))
+);
+
+-- A ticket clears one run per player, also when two checks finish at once.
+create unique index if not exists run_checks_ticket_key
+  on public.run_checks (user_id, ticket) where state = 'clear';
+create index if not exists run_checks_ticket_idx
+  on public.run_checks (ticket) where state = 'clear';
+create index if not exists run_checks_open_idx
+  on public.run_checks (score_id) where state in ('pending', 'unknown_sim');
+
+-- One row. require_match: a new run is shown on the board after its check
+-- came out clear, and is held for review until then.
+create table if not exists public.run_policy (
+  one           boolean primary key default true,
+  require_match boolean not null default false,
+  constraint run_policy_one check (one)
+);
+insert into public.run_policy (one) values (true) on conflict (one) do nothing;
+
+-- Seeds are computed from this and never stored. Made once, here, and read by
+-- nobody but the functions below.
+create table if not exists public.run_secret (
+  one    boolean primary key default true,
+  secret bytea not null,
+  constraint run_secret_one check (one)
+);
+insert into public.run_secret (secret)
+values (decode(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex'))
+on conflict (one) do nothing;
+
+-- Which seeds an account was given, and when: tickets u.<first_n> to
+-- u.<last_n>.
+create table if not exists public.run_seed_batches (
+  user_id   uuid not null references auth.users (id) on delete cascade,
+  first_n   integer not null,
+  last_n    integer not null,
+  issued_at timestamptz not null default now(),
+  primary key (user_id, first_n)
+);
+
+alter table public.run_checks       enable row level security;
+alter table public.run_policy       enable row level security;
+alter table public.run_secret       enable row level security;
+alter table public.run_seed_batches enable row level security;
+revoke all on public.run_checks       from anon, authenticated;
+revoke all on public.run_policy       from anon, authenticated;
+revoke all on public.run_secret       from anon, authenticated;
+revoke all on public.run_seed_batches from anon, authenticated;
+
+-- 32 bits out of the keyed hash of a name.
+create or replace function public.run_seed_of(p_name text)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select ('x' || encode(substring(sha256(k.secret || sha256(k.secret ||
+           convert_to(p_name, 'UTF8'))) from 1 for 4), 'hex'))::bit(32)::bigint
+    from public.run_secret k;
+$$;
+
+create or replace function public.run_day(p_at timestamptz)
+returns integer
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select floor(extract(epoch from p_at) / 86400)::integer;
+$$;
+
+-- A few seeds for the next runs, so that starting one never waits for the
+-- network. Signed in: new ones, at most 600 a day (a player can save 500 runs
+-- a day). Signed out: from the day's list of 256, the same for everybody,
+-- starting where the caller asks; nothing is stored about who asked.
+create or replace function public.run_seeds(p_count integer default 10, p_from integer default 0)
+returns table (ticket text, seed bigint)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  me    uuid := auth.uid();
+  want  integer := least(greatest(coalesce(p_count, 1), 1), 20);
+  day   integer := public.run_day(now());
+  drawn integer;
+  top   integer;
+begin
+  if me is null then
+    return query
+      select x.name, public.run_seed_of(x.name)
+        from (select 'g.' || day || '.' || ((greatest(coalesce(p_from, 0), 0)::bigint + i) % 256) as name
+                from generate_series(0, want - 1) i) x;
+    return;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('run_seeds.' || me::text, 0));
+  select coalesce(sum(b.last_n - b.first_n + 1)
+                  filter (where b.issued_at > now() - interval '24 hours'), 0),
+         coalesce(max(b.last_n), 0)
+    into drawn, top
+    from public.run_seed_batches b
+   where b.user_id = me;
+
+  want := least(want, 600 - drawn);
+  if want <= 0 then
+    return;
+  end if;
+  insert into public.run_seed_batches (user_id, first_n, last_n)
+  values (me, top + 1, top + want);
+  return query
+    select 'u.' || i, public.run_seed_of('u.' || me::text || '.' || i)
+      from generate_series(top + 1, top + want) i;
+end;
+$$;
+
+-- The state a run starts in. A replay that was left out while saving (section
+-- 3b) says why in `dropped`. The numbers are read here and by the function, so
+-- they have to be written as the game writes them, in plain digits: JSON also
+-- allows 90.0, which is a whole number to one reader and not to the other. The
+-- hour is MAX_TICKS in supabase/functions/check-run/replay.mjs; a longer run is
+-- settled here, so that every open run fits into a call.
+create or replace function public.run_check_first(p_replay jsonb)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case
+    when p_replay is null then 'absent'
+    when p_replay ? 'dropped' then
+      case when p_replay ->> 'dropped' = 'too_long' then 'too_long' else 'malformed' end
+    when coalesce(p_replay ->> 'n',   '') !~ '^[0-9]+$'
+      or coalesce(p_replay ->> 's',   '') !~ '^[0-9]{1,10}$'
+      or coalesce(p_replay ->> 'sim', '') !~ '^[0-9]{1,6}$' then 'malformed'
+    when jsonb_path_exists(p_replay, '$.r[*] ? (@ != @.floor())') then 'malformed'
+    when (p_replay ->> 'n')::numeric > 432000 then 'too_long'
+    else 'pending'
+  end;
+$$;
+
+create or replace function public.run_check_sim(p_replay jsonb)
+returns integer
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case when p_replay ->> 'sim' ~ '^[0-9]{1,6}$'
+              then (p_replay ->> 'sim')::integer end;
+$$;
+
+create or replace function public.scores_check_open()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.run_checks (score_id, user_id, state, sim, settled_at)
+  values (new.id, new.user_id, public.run_check_first(new.replay),
+          public.run_check_sim(new.replay),
+          case when public.run_check_first(new.replay) <> 'pending' then now() end);
+  return null;
+exception when others then
+  -- The run is saved either way. run_check_take() opens the row later.
+  return null;
+end;
+$$;
+
+drop trigger if exists scores_check_open_trg on public.scores;
+create trigger scores_check_open_trg
+  after insert on public.scores
+  for each row execute function public.scores_check_open();
+
+-- What to play now: the run that was asked about first, then older ones that
+-- are still open, up to p_budget ticks for the whole call. Taking a run counts
+-- the attempt and keeps other calls off it for a minute.
+create or replace function public.run_check_take(p_id bigint, p_sims integer[], p_budget integer default 500000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  runs  jsonb := '[]'::jsonb;
+  room  integer := p_budget;
+  cost  integer;
+  r     record;
+begin
+  insert into public.run_checks (score_id, user_id, state, sim, settled_at)
+  select s.id, s.user_id, public.run_check_first(s.replay), public.run_check_sim(s.replay),
+         case when public.run_check_first(s.replay) <> 'pending' then now() end
+    from public.scores s
+   where s.replay is not null
+     and not exists (select 1 from public.run_checks c where c.score_id = s.id)
+   order by s.id
+   limit 50
+  on conflict (score_id) do nothing;
+
+  update public.run_checks c
+     set state = 'pending', attempts = 0, leased_until = null, settled_at = null
+   where c.state = 'unknown_sim' and c.sim = any (p_sims);
+
+  update public.run_checks c
+     set state = 'stuck', settled_at = now()
+   where c.state = 'pending' and c.attempts >= 3 and c.leased_until < now();
+
+  for r in
+    select s.id, s.score, s.hooks, s.altitude, s.duration_ms, s.replay
+      from public.run_checks c
+      join public.scores s on s.id = c.score_id
+     where c.state = 'pending'
+       and (c.leased_until is null or c.leased_until < now())
+     order by (c.score_id = p_id) desc nulls last, c.score_id
+     limit 40
+       for update of c skip locked
+  loop
+    cost := case when r.replay ->> 'n' ~ '^[0-9]{1,6}$' then (r.replay ->> 'n')::integer else p_budget end;
+    exit when cost > room and jsonb_array_length(runs) > 0;
+    room := room - cost;
+    update public.run_checks c
+       set attempts = c.attempts + 1, leased_until = now() + interval '60 seconds'
+     where c.score_id = r.id;
+    runs := runs || jsonb_build_object('id', r.id, 'score', r.score, 'hooks', r.hooks,
+      'altitude', r.altitude, 'duration_ms', r.duration_ms, 'replay', r.replay);
+  end loop;
+
+  return jsonb_build_object(
+    'asked', (select c.state from public.run_checks c where c.score_id = p_id),
+    'runs', runs);
+end;
+$$;
+
+-- Whether a run that replays exactly stands on a seed of its own.
+-- p_day is the day the run was saved, not the day it was checked.
+create or replace function public.run_check_ticket(p_score public.scores)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  tick  text := p_score.replay ->> 't';
+  seed  bigint := (p_score.replay ->> 's')::bigint;
+  given timestamptz;
+  day   integer;
+  mine  jsonb := p_score.replay -> 'r';
+  other record;
+begin
+  if tick is null then
+    return 'no_ticket';
+  end if;
+
+  if tick ~ '^u\.[1-9][0-9]{0,8}$' then
+    select b.issued_at into given
+      from public.run_seed_batches b
+     where b.user_id = p_score.user_id
+       and split_part(tick, '.', 2)::integer between b.first_n and b.last_n;
+    if given is null
+       or seed <> public.run_seed_of('u.' || p_score.user_id::text || '.' || split_part(tick, '.', 2)) then
+      return 'bad_ticket';
+    end if;
+    if p_score.duration_ms > extract(epoch from (p_score.created_at - given)) * 1000 + 5000 then
+      return 'too_early';
+    end if;
+  elsif tick ~ '^g\.[1-9][0-9]{0,6}\.(0|[1-9][0-9]{0,2})$' then
+    day := split_part(tick, '.', 2)::integer;
+    if split_part(tick, '.', 3)::integer > 255
+       or day > public.run_day(p_score.created_at)
+       or day < public.run_day(p_score.created_at) - 30
+       or seed <> public.run_seed_of(tick) then
+      return 'bad_ticket';
+    end if;
+  else
+    return 'bad_ticket';
+  end if;
+
+  select s.replay into other
+    from public.run_checks c join public.scores s on s.id = c.score_id
+   where c.state = 'clear' and c.ticket = tick and c.user_id = p_score.user_id;
+  if found then
+    return case when other.replay = p_score.replay then 'duplicate' else 'reused' end;
+  end if;
+
+  if tick like 'g.%' and p_score.hooks >= 10 and exists (
+    select 1
+      from public.run_checks c join public.scores s on s.id = c.score_id
+     where c.state = 'clear' and c.ticket = tick and c.user_id <> p_score.user_id
+       and ((s.replay -> 'r') - (-1) = mine - (-1)
+            or s.replay -> 'r' = mine - (-1)
+            or (s.replay -> 'r') - (-1) = mine)) then
+    return 'copied';
+  end if;
+  return 'clear';
+end;
+$$;
+
+-- Write down what came out, once: the first finished result stands. Returns
+-- the state the run is in afterwards.
+create or replace function public.run_check_record(
+  p_id bigint, p_result text, p_got jsonb, p_build text, p_browser text default null)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  c     public.run_checks;
+  s     public.scores;
+  st    text := p_result;
+  must  boolean;
+  why   text[];
+begin
+  select * into c from public.run_checks x where x.score_id = p_id for update;
+  if not found then
+    return null;
+  end if;
+  if c.state not in ('pending', 'stuck') then
+    return c.state;
+  end if;
+  select * into s from public.scores x where x.id = p_id for update;
+
+  if p_result = 'match' then
+    -- One ticket at a time, so two runs on it are judged one after the other.
+    perform pg_advisory_xact_lock(hashtextextended('run_ticket.' || coalesce(s.replay ->> 't', ''), 0));
+    st := public.run_check_ticket(s);
+  end if;
+
+  update public.run_checks x
+     set state = st, ticket = left(s.replay ->> 't', 40), got = p_got, build = left(p_build, 40),
+         -- Only the page that has just played the run says what it runs in.
+         browser = case when p_browser ~ '^(chromium|firefox|webkit|other)( phone)?$'
+                         and s.created_at > now() - interval '60 seconds'
+                        then p_browser else 'unknown' end,
+         settled_at = now()
+   where x.score_id = p_id;
+
+  -- A run that waits for this check. Nothing else on scores is ever changed
+  -- here: not a run from before, not one an admin has released.
+  if s.flagged and 'unchecked' = any (s.flag_reasons) then
+    begin
+      select p.require_match into strict must from public.run_policy p;
+    exception when others then
+      must := true;
+    end;
+    if not must then
+      why := array_remove(s.flag_reasons, 'unchecked');
+    elsif st = 'clear' then
+      -- The replay knows the releases; only the player's device knows how
+      -- many inputs there were and where they came from.
+      why := public.run_reasons(s.hooks, case when jsonb_typeof(s.telemetry) = 'object'
+        then s.telemetry || jsonb_build_object('rel', p_got -> 'rel', 'miss', p_got -> 'miss',
+                                               'forced', p_got -> 'forced', 'off', p_got -> 'off')
+        else s.telemetry end);
+    end if;
+    if why is not null then
+      update public.scores x
+         set flag_reasons = why, flagged = cardinality(why) > 0
+       where x.id = p_id;
+    end if;
+  end if;
+  return st;
+end;
+$$;
+
+-- Supabase hands EXECUTE on every new function to the client roles, so it is
+-- taken back by name. run_seeds() is the one a player may call; the check
+-- function calls take and record.
+revoke execute on function public.run_seed_of(text)                  from public, anon, authenticated;
+revoke execute on function public.run_day(timestamptz)               from public, anon, authenticated;
+revoke execute on function public.run_check_first(jsonb)             from public, anon, authenticated;
+revoke execute on function public.run_check_sim(jsonb)               from public, anon, authenticated;
+revoke execute on function public.scores_check_open()                from public, anon, authenticated;
+revoke execute on function public.run_check_ticket(public.scores)    from public, anon, authenticated;
+revoke execute on function public.run_reasons(integer, jsonb)        from public, anon, authenticated;
+revoke execute on function public.run_check_take(bigint, integer[], integer) from public, anon, authenticated;
+revoke execute on function public.run_check_record(bigint, text, jsonb, text, text) from public, anon, authenticated;
+revoke execute on function public.run_seeds(integer, integer)        from public;
+grant  execute on function public.run_seeds(integer, integer)        to anon, authenticated;
+grant  execute on function public.run_check_take(bigint, integer[], integer) to service_role;
+grant  execute on function public.run_check_record(bigint, text, jsonb, text, text) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. New account -> profile row
@@ -948,9 +1430,10 @@ revoke all on public.scores_review_queue from anon, authenticated;
 --
 -- WHY DELETE IS A DATABASE FUNCTION AND NOT AN EDGE FUNCTION. Removing an
 -- auth user needs a privileged identity. The Edge Function route means
--- deploying a second piece of code that holds the project's service key -
--- the master key that bypasses RLS on every table - and exposing it to the
--- internet behind our own auth check. The route taken here keeps that key
+-- code that holds the project's service key - the master key that bypasses
+-- RLS on every table - and takes orders to delete accounts from the internet,
+-- behind our own auth check. (check-run, the one function we do have, takes
+-- nothing but the number of a saved run.) The route taken here keeps that key
 -- out of the picture: a SECURITY DEFINER function owned by the role that
 -- runs this file, with its search_path pinned, checking the caller in the
 -- same transaction as the delete, and writing the audit row in that same
@@ -1224,7 +1707,7 @@ grant  execute on function public.admin_board(integer) to authenticated;
 -- in the app must let them delete it in the app. This is that door, and it is
 -- built the way admin_delete_user() above is built, for the same reasons: a
 -- SECURITY DEFINER function with a pinned search_path, so no service key is
--- ever deployed or exposed, and no Edge Function exists to hold one.
+-- involved and no Edge Function can be asked to delete anybody.
 --
 -- What makes it safe to hand to every player:
 --   * It takes NO argument. The account it deletes is auth.uid(), read from
@@ -1287,13 +1770,13 @@ grant  execute on function public.delete_my_account() to authenticated;
 -- Verification - run these after the script and read the answers.
 --
 --   select tablename, rowsecurity from pg_tables
---    where schemaname = 'public';                    -- both must be true
+--    where schemaname = 'public';                    -- all must be true
 --
 --   select tablename, policyname, cmd from pg_policies
 --    where schemaname = 'public' order by tablename;
 --     -- profiles: SELECT, INSERT, UPDATE.  scores: SELECT, INSERT (plus
 --     -- the restrictive not-banned INSERT), and nothing else ever. bans,
---     -- admins, admin_audit: none at all.
+--     -- admins, admin_audit, run_*: none at all.
 --
 --   select * from public.admins;                     -- the owner, on prod
 --

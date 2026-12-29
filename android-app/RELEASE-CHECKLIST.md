@@ -177,6 +177,9 @@ can live on one machine instead of a vault. Back it up anyway: copy the
       (12,421,878 bytes, sha256 `73b1734a...fcb128`, verified in
       `PLAYSTORE_READY_REPORT.md` section 2). The vc2 and vc3 files are
       superseded, do not upload them.
+- [ ] Before uploading: is the package built from the web client that is live
+      now? `sync-web.mjs` on an up-to-date `main`, then a new bundle. 1.1.1 and
+      1.1.2 are older than the recorded runs (`js/game.js` `replay()`).
 - [ ] Upload it to a track (internal -> closed -> production). Bump
       `versionCode` in `android/app/build.gradle` before every further upload.
 - [ ] Complete pre-launch report review, roll out.

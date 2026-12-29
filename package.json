@@ -12,6 +12,8 @@
     "test:headed": "node test/smoke.mjs --headed",
     "test:balance": "node test/balance.mjs",
     "test:world": "node test/world.mjs",
+    "test:replay": "node test/replay.mjs",
+    "test:replay-live": "node test/replay_live.mjs",
     "test:latency": "node test/latency.mjs",
     "test:tip": "node test/death_tip.mjs",
     "test:sprites": "node test/sprites.mjs",
@@ -31,6 +33,7 @@
     "test:botdef": "node test/botdef.mjs",
     "test:moderation": "node test/moderation_db.mjs",
     "test:access": "node test/access_db.mjs",
+    "test:check-run": "node test/check_run_db.mjs",
     "test:account-delete": "node test/account_delete_db.mjs",
     "test:itch": "node test/itch.mjs",
     "test:itch-frame": "node test/itch_frame.mjs",
@@ -41,7 +44,7 @@
     "test:rocket": "node test/rocket_shots.mjs",
     "shots": "node test/shipping_shots.mjs",
     "test:email": "node test/email_templates.mjs",
-    "test:ci": "node test/world.mjs && node test/balance.mjs --ci && node test/latency.mjs && node test/urgency.mjs && node test/death_tip.mjs && node test/online.mjs && node test/botdef.mjs && node test/moderation_db.mjs && node test/access_db.mjs && node test/account_delete_db.mjs && node test/pages_stub.mjs && node test/itch.mjs && node test/email_templates.mjs && node test/staging.mjs && node test/workflows.mjs && node test/ship.mjs && node test/ship_ui.mjs && node test/ship_crown.mjs && node test/ship_access.mjs && node test/signin_button.mjs && node test/screens.mjs && node test/urgency_lab.mjs && node test/itch_frame.mjs && node test/smoke.mjs && node test/sprites.mjs && node test/leaderboard_ui.mjs && node test/perf.mjs"
+    "test:ci": "node test/world.mjs && node test/replay.mjs && node test/balance.mjs --ci && node test/latency.mjs && node test/urgency.mjs && node test/death_tip.mjs && node test/online.mjs && node test/botdef.mjs && node test/moderation_db.mjs && node test/access_db.mjs && node test/account_delete_db.mjs && node test/check_run_db.mjs && node test/pages_stub.mjs && node test/itch.mjs && node test/email_templates.mjs && node test/staging.mjs && node test/workflows.mjs && node test/ship.mjs && node test/ship_ui.mjs && node test/ship_crown.mjs && node test/ship_access.mjs && node test/signin_button.mjs && node test/screens.mjs && node test/urgency_lab.mjs && node test/itch_frame.mjs && node test/smoke.mjs && node test/replay_live.mjs && node test/sprites.mjs && node test/leaderboard_ui.mjs && node test/perf.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

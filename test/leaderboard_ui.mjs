@@ -233,6 +233,8 @@ function handleApi(req, res, body) {
     return json(200, [{ username: profileName }]);
   }
   if (url.startsWith('/rest/v1/leaderboard')) return json(200, BOARD);
+  if (url.startsWith('/rest/v1/rpc/run_seeds')) return json(200, Array.from({ length: 10 }, (_, i) => ({ ticket: 'g.' + Math.floor(Date.now() / 86400000) + '.' + i, seed: 5000 + i })));
+  if (url.startsWith('/functions/v1/check-run')) return json(200, { answer: 'done' });
   if (url.startsWith('/rest/v1/rpc/my_rank')) return json(200, [{ rank: 2, score: 1840, username: 'leo' }]);
   if (url.startsWith('/rest/v1/rpc/is_admin')) return json(200, adminMode);
   if (url.startsWith('/rest/v1/rpc/delete_my_account')) {
@@ -557,14 +559,19 @@ async function main() {
      * until it is asked. So pin the shape instead of the count: every call
      * made before the player touches anything must be the top-row probe,
      * anonymous and limit=1. A second row, a rank call or an auth call here
-     * is still a failure. */
-    const early = api.filter(c => !/[?&]limit=1(&|$)/.test(c.url) ||
+     * is still a failure.
+     *
+     * One more is there on purpose: the seeds of the next runs, asked for once
+     * and without an account, so that a run never waits for the network. */
+    const isSeeds = c => c.method === 'POST' && c.url === '/rest/v1/rpc/run_seeds' &&
+      Object.keys(c.body).sort().join() === 'p_count,p_from';
+    const early = api.filter(c => !isSeeds(c) && (!/[?&]limit=1(&|$)/.test(c.url) ||
                                   !/\/rest\/v1\/leaderboard\?/.test(c.url) ||
-                                  c.method !== 'GET');
-    check('configured build: nothing but the #1 probe was requested before the player asked',
-      early.length === 0, early.map(c => c.method + ' ' + c.url).join(' | '));
+                                  c.method !== 'GET'));
+    check('configured build: nothing but the #1 probe and the seeds was requested before the player asked',
+      early.length === 0 && api.filter(isSeeds).length <= 1, early.map(c => c.method + ' ' + c.url).join(' | '));
     check('the #1 probe is a single anonymous top-row read, not a board pull',
-      api.length <= 1 && api.every(c => !c.headers || !c.headers.authorization ||
+      api.filter(c => !isSeeds(c)).length <= 1 && api.every(c => !c.headers || !c.headers.authorization ||
         c.headers.authorization === 'Bearer anon-test-key'),
       api.map(c => c.url).join(' | '));
 

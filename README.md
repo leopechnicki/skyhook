@@ -175,43 +175,49 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 
 | File | Lines | Purpose |
 |---|---|---|
-| `index.html` | 246 | Shell: canvas, ad slot, script loading |
-| `css/style.css` | 609 | Layout only (all game visuals are canvas-drawn) |
+| `index.html` | 297 | Shell: canvas, ad slot, script loading |
+| `css/style.css` | 1005 | Layout only (all game visuals are canvas-drawn) |
 | `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
-| `js/utils.js` | 148 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
+| `js/utils.js` | 264 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
 | `js/audio.js` | 171 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
-| `js/rocket.js` | 592 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
-| `js/game.js` | 2411 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
-| `js/main.js` | 202 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
+| `js/rocket.js` | 599 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
+| `js/game.js` | 2473 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
+| `js/main.js` | 240 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
-| `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
-| `js/ui_online.js` | 975 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
+| `js/online.js` | 1969 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
+| `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
 | `js/ui_ship.js` | 726 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
 | `js/urgency.js` | 138 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
 | `js/urgency_view.js` | 614 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
 | `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
-| `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
-| `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
+| `supabase/schema.sql` | 1789 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
+| `supabase/functions/check-run/` | - | Plays a saved run again on the game's own code and writes down the result; its README has the build and deploy steps |
+| `scripts/build-check-run.mjs` | 72 | Builds that function into the one file that is deployed |
+| `test/smoke.mjs` | 413 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 699 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
-| `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
-| `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
-| `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
-| `test/moderation_db.mjs` | 290 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
-| `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
+| `test/replay.mjs` | 193 | 48 recorded runs from three browsers, played again without a screen: same score, hooks, altitude, time |
+| `test/replay_live.mjs` | 157 | The same with runs recorded in a real browser now; `--record` rewrites the recordings |
+| `test/player.mjs` | 96 | The simulated player behind the recordings, for a page and for Node |
+| `test/online.mjs` | 2137 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
+| `test/leaderboard_ui.mjs` | 2060 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
+| `test/botdef.mjs` | 296 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
+| `test/moderation_db.mjs` | 292 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
+| `test/access_db.mjs` | 185 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
+| `test/check_run_db.mjs` | 791 | The run check end to end: the schema on the same in-process Postgres and the built function talking to it |
 | `test/ship.mjs` | 912 | Ship paint model: every menu combination and every gold mix readable, gold only for the #1 and never stored, the DB allow-list and palette remap match the client |
-| `test/ship_ui.mjs` | 270 | The customiser panel in a real browser |
+| `test/ship_ui.mjs` | 273 | The customiser panel in a real browser |
 | `test/ship_crown.mjs` | 223 | The #1 player's ship in a real browser: repaint a part, put gold back, lose the top spot with the panel open, get it back |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
-| `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
-| `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
-| `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/urgency.mjs` | 238 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
+| `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
+| `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
+| `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
+| `test/urgency.mjs` | 274 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
 | `test/urgency_lab.mjs` | 275 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
-| `test/stub_backend.mjs` | 165 | Shared page server with a small stand-in backend for browser tests |
+| `test/stub_backend.mjs` | 174 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
 Runtime dependencies: none. The dev dependencies are Playwright (browser tests) and PGlite (the moderation test's in-process Postgres).
@@ -226,6 +232,7 @@ npm run test:smoke     # node test/smoke.mjs          - 25 end-to-end checks
 npm run test:headed    # node test/smoke.mjs --headed - watch the bot play
 npm run test:balance   # node test/balance.mjs        - difficulty sweep
 npm run test:world     # node test/world.mjs          - golden world stream (fast, pass/fail)
+npm run test:replay    # node test/replay.mjs         - recorded runs replay exactly (fast, pass/fail)
 npm run test:art       # node test/art_shots.mjs      - planet/star/meteoroid contact sheets
 npm run test:rocket    # node test/rocket_shots.mjs   - rocket orientation + thruster + frame time
 npm run test:online    # node test/online.mjs        - accounts/wire protocol, no browser (fast)
