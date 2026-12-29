@@ -3,7 +3,8 @@
  * The rules are tested in test/urgency.mjs. This is what a player sees, hears
  * and touches, measured on the real page:
  *   - the page talks to nobody, and its switch keeps the seed;
- *   - with urgency off, every pixel is the shipping game;
+ *   - with urgency off, the page draws what index.html draws, and the alarm
+ *     for a low ship is still there;
  *   - the star stays low, and stands still for reduced motion;
  *   - one stage fades into the next, no step and no dip;
  *   - one alarm at a time;
@@ -100,7 +101,7 @@ try {
     await page.context().close();
   }
 
-  /* ---- off is the shipping game ------------------------------------------ */
+  /* ---- off is the page index.html serves ---------------------------------- */
   {
     const pages = [await open('/index.html?seed=7'), await open('/urgency-lab.html?seed=7&mode=off')];
     const frames = [];
@@ -115,7 +116,30 @@ try {
       }));
       await page.context().close();
     }
-    check('off: every pixel of 12 frames is the shipping game', frames[0] === frames[1]);
+    check('off: every pixel of 12 frames is what index.html draws', frames[0] === frames[1]);
+  }
+  /* Both pages above run this js/game.js, so a change to it for urgency's sake
+     would hide there. The one place it differs is the alarm of a ship low on
+     its orbit: the game sounds and glows, the prototype has its own. */
+  for (const mode of ['off', 'star', 'orbit', 'both']) {
+    const page = await open(`/urgency-lab.html?seed=7&mode=${mode}`);
+    const r = await page.evaluate(() => {
+      const out = { warn: 0, glow: 0, flare: 0 };
+      g.start(7);
+      SK.Audio.warn = () => { out.warn++; };
+      const make = ctx.createLinearGradient;
+      ctx.createLinearGradient = (x0, y0, x1, y1) => { if (y0 === 880) out.glow++; return make.call(ctx, x0, y0, x1, y1); };
+      const ship = SK.Rocket.draw;
+      SK.Rocket.draw = function (...a) { if (a[6].warn) out.flare++; return ship.apply(this, a); };
+      g.camY = g.player.y - 780;                  // 100 px above the edge
+      step(0.5); shot();
+      SK.Rocket.draw = ship;
+      return { ...out, mode: g.player.mode, state: g.state };
+    });
+    const all = r.warn > 0 && r.glow > 0 && r.flare > 0, none = !r.warn && !r.glow && !r.flare;
+    check(`${mode}: a ship low on its orbit ${mode === 'off' ? 'sounds and glows, as in the game' : 'leaves the alarm to the prototype'}`,
+      r.mode === 'orbit' && r.state === 'playing' && (mode === 'off' ? all : none), JSON.stringify(r));
+    await page.context().close();
   }
 
   /* ---- the star ----------------------------------------------------------- */

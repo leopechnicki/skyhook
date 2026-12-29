@@ -24,6 +24,7 @@
  *   --label=before  tag written into the JSON/plain output
  *   --json=path     also write the raw numbers as JSON
  *   --headed        show the browser
+ *   --urgency=both  the prototype page in this mode (off, star, orbit, both)
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -44,6 +45,8 @@ const THROTTLE = parseFloat(flag('throttle', '4'));
 const LABEL = flag('label', 'run');
 const JSON_OUT = flag('json', '');
 const HEADED = argv.includes('--headed');
+const URGENCY = flag('urgency', '');
+const PAGE = URGENCY ? `urgency-lab.html?mode=${URGENCY}&seed=4242` : '?seed=4242';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -170,6 +173,17 @@ const SCENE = `
   p.x = made[0].x; p.y = made[0].y - p.r;
   g.camY = -80;
   g.state = 'playing';
+
+  /* js/urgency.js on: its dearest frame. The star half way from one stage into
+     the next, so both are drawn, over an orbit that is sinking. */
+  var u = g.urg;
+  if (u) {
+    [0.5, 0.3, 0.15].forEach(function (share, last) {
+      u.dist = share * SK.Urgency.T.DIST_MAX;
+      if (last === 2 && u.sinks) u._startFall(p);
+      for (var k = 0; k < (last === 2 ? 36 : 480); k++) g.urgView.tick(1 / 120);
+    });
+  }
   return { nodes: g.nodes.length, hazards: haz.length, shards: g.shards.length };
 }());
 `;
@@ -218,7 +232,7 @@ async function main() {
     page.on('pageerror', e => errors.push(String(e.message)));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(base + '?seed=4242', { waitUntil: 'load' });
+    await page.goto(base + PAGE, { waitUntil: 'load' });
     await page.waitForFunction('!!window.__SKYHOOK', null, { timeout: 15000 });
     await page.evaluate('window.__SKYHOOK.skipTutorial(false)');
     await page.evaluate(INSTRUMENT);
@@ -236,7 +250,7 @@ async function main() {
     const cdp2 = await ctx.newCDPSession(page2);
     if (THROTTLE > 1) await cdp2.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
     page2.on('pageerror', e => errors.push(String(e.message)));
-    await page2.goto(base + '?seed=4242', { waitUntil: 'load' });
+    await page2.goto(base + PAGE, { waitUntil: 'load' });
     await page2.waitForFunction('!!window.__SKYHOOK', null, { timeout: 15000 });
     await page2.evaluate('window.__SKYHOOK.skipTutorial(true)');
     await page2.evaluate(INSTRUMENT);

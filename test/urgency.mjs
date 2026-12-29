@@ -1,7 +1,7 @@
 /* SKYHOOK urgency rules (js/urgency.js), without a browser.
  *
  * What a player may count on, each as a check that can fail:
- *   - off is the game as it was, tick for tick;
+ *   - off runs like js/game.js on its own, tick for tick;
  *   - staying on one body ends, and never sooner than promised;
  *   - nothing happens in flight, in the tutorial, on an amber body, in pause;
  *   - one release stops it, and it is still an ordinary shot;
@@ -104,7 +104,7 @@ const trace = (lib, mode, seed, opts = {}) => {
 /* ---- off, and the star that only watches, change nothing --------------- */
 {
   const seeds = [4242, 1, 99991, 777777];
-  check('off plays exactly like the game without this file',
+  check('off plays exactly like js/game.js without the urgency file',
     seeds.every(s => trace(PLAIN, 'off', s) === trace(SK, 'off', s)));
   check('a player who keeps moving plays the same run in every mode',
     seeds.every(s => ['star-show', ...MODES].every(m => trace(SK, m, s) === trace(SK, 'off', s))));

@@ -194,7 +194,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
-| `test/balance.mjs` | 686 | Headless difficulty/balance harness (no browser) |
+| `test/balance.mjs` | 697 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
@@ -208,8 +208,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/urgency.mjs` | 238 | Prototype rules without a browser: off changes nothing, the promised times, fair releases, same run at any frame rate |
-| `test/urgency_lab.mjs` | 251 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
+| `test/urgency.mjs` | 238 | Prototype rules without a browser: off runs like `js/game.js` alone, the promised times, fair releases, same run at any frame rate |
+| `test/urgency_lab.mjs` | 275 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
@@ -247,7 +247,9 @@ faster and stronger statement than re-running the balance sweep.
 
 On an ordinary body an orbit is safe forever. `urgency-lab.html` tries two ways to
 change that, alone and together. The game itself does not load them: with
-`js/urgency.js` missing or switched off, every tick is the same as before.
+`js/urgency.js` missing or switched off, `js/game.js` runs the same tick for tick.
+Both scripts stand in `js/`, and every package takes that whole folder: after a
+merge the site, the Android app and the itch.io upload would carry them unused.
 
 - **Star.** A dying star stands below the screen. Staying lets it come closer,
   every new height pushes it back, and the distance decides which stage of the
@@ -266,6 +268,7 @@ npm start                                       # then open /urgency-lab.html, k
 npm run test:urgency                            # the rules
 npm run test:urgency-lab                        # the page
 node test/balance.mjs 500 --seed=4242 --urgency # every player in every version, on the same worlds
+node test/perf.mjs --urgency=both               # frame time of one version
 ```
 
 ## Browser support

@@ -71,9 +71,9 @@ jobs:
         run: node test/latency.mjs
 
       # The local prototype (urgency-lab.html). The first check is the one the
-      # live game needs: with the rules off, or the file missing, every tick is
-      # the same as before.
-      - name: Urgency prototype (off changes nothing + its own promises)
+      # live game needs: with the rules off, or the file missing, js/game.js
+      # runs the same, tick for tick.
+      - name: Urgency prototype (off runs like the game alone + its own promises)
         run: node test/urgency.mjs
 
       # The game-over screen teaches one correction per death. It has to be

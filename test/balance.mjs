@@ -277,6 +277,9 @@ function shouldRelease(g, skill) {
 const CAP_SECONDS = parseFloat(flag('cap', '240'));
 const CHECKPOINTS = [30, 60, 120, 240].filter(t => t <= CAP_SECONDS);
 
+/* js/urgency_view.js: the share of DIST_MAX below which the star has exploded. */
+const LAST_PHASE = 0.20;
+
 function playOne(SK, skill, seed, mode = 'off') {
   const g = new SK.Game();
   g.urgency = mode;
@@ -301,7 +304,7 @@ function playOne(SK, skill, seed, mode = 'off') {
     frames++;
     if (g.urg) {
       least = Math.min(least, g.urg.dist);
-      seen.add([0.62, 0.40, 0.20, -1].findIndex(e => g.urg.dist / SK.Urgency.T.DIST_MAX > e));
+      seen.add([0.62, 0.40, LAST_PHASE, -1].findIndex(e => g.urg.dist / SK.Urgency.T.DIST_MAX > e));
     }
     while (nextCp < CHECKPOINTS.length && frames >= CHECKPOINTS[nextCp] * 60) {
       at[CHECKPOINTS[nextCp]] = { score: g.score, hooks: g.hooks };
@@ -478,22 +481,29 @@ console.log(`build: ${ROOT}`);
 console.log(`constants read from build: MIN_R=${K.MIN_R}  CAPTURE_R=${K.CAPTURE_R}  SPEED=${K.SPEED}  FLIGHT_MAX=${K.FLIGHT_MAX === null ? 'absent' : K.FLIGHT_MAX}`);
 console.log(PAIRED ? `paired seeding: base ${SEED_BASE} (run i faces the same world in every profile/build)` : 'seeding: random (use --seed=N for a paired A/B)');
 
-if (has('urgency')) { compareUrgency(); process.exit(0); }
+if (has('urgency') || flag('urgency', '')) { compareUrgency(); process.exit(0); }
 
 /* ---------------------------------------------------------------------------
  * --urgency  -  the modes of js/urgency.js side by side, on the same worlds
- * with the same player coins. `--set=GRACE:5,FALL:4` tries other numbers.
+ * with the same player coins. `--urgency=orbit` compares that one with off;
+ * `--set=GRACE:5,FALL:4` tries other numbers.
  *
- * Three more players, because none of the profiles above ever stays:
+ * Five more players, because none of the profiles above ever stays:
  *   hesitant  looks around before every shot, then plays like casual. How long
  *             is a GUESS, not a measurement: log-normal, median 1.2 s and
  *             sigma 1, doubled on the first three bodies. That puts about 2 in
- *             100 looks over 10 s (5 in 100 for a new player). It stops
- *             looking 0.8 s after the orbit starts to sink.
+ *             100 looks over 10 s (5 in 100 for a new player). It sees the
+ *             warning, and stops looking 0.8 s after the orbit starts to sink
+ *             or the star reaches its last phase, whichever comes first.
+ *   unaware   the same player, who never notices either warning. The truth
+ *             about a real player lies between these two.
  *   sitter    stays 5.5 s on every body, just short of the sinking orbit
  *   camper    stays 15 s on every body, whatever happens
  *   idle      never taps
  * ------------------------------------------------------------------------- */
+function warned(u) {
+  return u.sinking || (u.star && u.dist <= LAST_PHASE * SK.Urgency.T.DIST_MAX);
+}
 function waiter(pick, notices) {
   let hooks = -1, node = null, until = 0;
   return (g) => {
@@ -501,7 +511,7 @@ function waiter(pick, notices) {
       hooks = g.hooks; node = g.player.node;
       until = g.time + pick(g);
     }
-    if (notices && g.urg && g.urg.sinking) until = Math.min(until, g.time + 0.8);
+    if (notices && g.urg && warned(g.urg)) until = Math.min(until, g.time + 0.8);
     return until;
   };
 }
@@ -527,6 +537,7 @@ function compareUrgency() {
   const people = [
     ...profiles.map(([label, skill]) => [label, () => skill]),
     ['hesitant', () => ({ ...casual, waits: waiter(look, true) })],
+    ['unaware', () => ({ ...casual, waits: waiter(look, false) })],
     ['sitter', () => ({ ...casual, cap: 1200, waits: waiter(() => 5.5) })],
     ['camper', () => ({ ...casual, cap: 1200, waits: waiter(() => 15) })],
     ['idle', () => ({ ...casual, waits: () => Infinity })]
