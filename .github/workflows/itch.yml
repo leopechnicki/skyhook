@@ -1,0 +1,107 @@
+# SKYHOOK - keep https://leopechnicki.itch.io/skyhook on the same version as
+# https://skyhookplay.com.
+#
+# After every deploy, or by hand: compare the two sites, send itch.io the version
+# production serves if they differ, then compare again. itch-daily.yml looks once
+# a day whether this worked. Do not add a schedule here: that file says why.
+#
+# Production is asked which commit it serves; nothing here assumes the deploy
+# worked. So a deploy that failed changes nothing, and after a rollback itch.io
+# goes back too. The work is in tools/itch.mjs; docs/DEPLOY.md ("itch.io") says
+# what to do when this is red.
+
+name: itch.io
+
+on:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One at a time, never cut off halfway through an upload.
+  group: itch
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: itch.io = skyhookplay.com
+    # `branches: [main]` above also matches a pull request from a fork whose
+    # branch is called main. Those deploy nothing.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HAS_KEY: ${{ secrets.BUTLER_API_KEY != '' }}
+    steps:
+      # Always main, whatever started this run. The whole history, because the
+      # commit production serves can be older than the newest one.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compare the two sites
+        id: compare
+        run: |
+          code=0
+          node tools/itch.mjs check || code=$?
+          if [ "$code" -gt 1 ]; then
+            echo "::error title=itch.io was not checked::Could not compare the two sites, so nothing was sent to itch.io. The reason is in this step's log."
+            exit 1
+          fi
+          echo "differs=$code" >> "$GITHUB_OUTPUT"
+
+      - name: itch.io was NOT updated, there is no key
+        if: steps.compare.outputs.differs == '1' && env.HAS_KEY != 'true'
+        run: |
+          {
+            echo "### itch.io was NOT updated"
+            echo ""
+            echo "It is still on another version than skyhookplay.com, because the"
+            echo "repository has no \`BUTLER_API_KEY\` secret. To fix it:"
+            echo ""
+            echo "1. Make a key at <https://itch.io/user/settings/api-keys>."
+            echo "2. \`gh secret set BUTLER_API_KEY --repo leopechnicki/skyhook\`"
+            echo "3. \`gh workflow run itch.yml --repo leopechnicki/skyhook\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=itch.io was NOT updated::The secret BUTLER_API_KEY is missing. The run summary says how to add it."
+          exit 1
+
+      # A fixed version with a fixed checksum: this program is given the key.
+      - name: Get butler
+        if: steps.compare.outputs.differs == '1'
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/butler.zip" https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default
+          echo "2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5  $RUNNER_TEMP/butler.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+
+      - name: Send it to itch.io
+        if: steps.compare.outputs.differs == '1'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          COMMIT: ${{ steps.compare.outputs.commit }}
+        run: |
+          node tools/itch.mjs build --commit "$COMMIT" --dir "$RUNNER_TEMP/skyhook"
+          "$RUNNER_TEMP/butler/butler" push "$RUNNER_TEMP/skyhook" leopechnicki/skyhook:html5 --userversion "$COMMIT"
+
+      # itch.io needs a moment to unpack an upload, so this one waits.
+      - name: Compare again
+        if: steps.compare.outputs.differs == '1'
+        run: |
+          node tools/itch.mjs check --wait 600 && exit 0
+          echo "::error title=itch.io is not known to have the new version::The upload was sent, but the public page was not seen serving it. This step's log says why. See 'itch.io' in docs/DEPLOY.md."
+          exit 1
+
+      - name: The next update will need a key
+        if: steps.compare.outputs.differs == '0' && env.HAS_KEY != 'true'
+        run: echo "::warning title=No BUTLER_API_KEY::Both sites are on the same version now, but the next one cannot be sent to itch.io."

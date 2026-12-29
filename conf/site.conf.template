@@ -135,6 +135,12 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
   }
 
+  # Which commit is live. A cached answer to that question is a wrong one.
+  location = /version.json {
+    add_header Cache-Control "no-cache" always;
+    add_header X-Content-Type-Options "nosniff" always;
+  }
+
   # -------------------------------------------------------------- routing
   # SKYHOOK is ONE page. It is not a router-driven SPA, so a request for a
   # path that does not exist is a genuine 404 and is answered as one. Falling

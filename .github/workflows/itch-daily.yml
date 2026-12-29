@@ -1,0 +1,43 @@
+# SKYHOOK - every day, is https://leopechnicki.itch.io/skyhook the same version
+# as https://skyhookplay.com? Red when it is not.
+#
+# It only looks. A difference means itch.yml, which runs after every deploy,
+# failed or never ran, and repairing it here would hide that.
+#
+# A file of its own, because GitHub switches off a workflow that has a schedule
+# once the repository has been quiet for 60 days - the whole file, whatever else
+# starts it. If this were in itch.yml, the first deploy after a quiet spell
+# would leave itch.io behind with nothing red anywhere.
+
+name: itch.io daily check
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: itch.io = skyhookplay.com (daily)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # The whole history: production can be serving an older commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # It waits, so that an update going on right now is not called a fault.
+      - name: Compare the two sites
+        run: |
+          node tools/itch.mjs check --wait 900 && exit 0
+          echo "::error title=itch.io is not known to be on skyhookplay.com's version::This step's log says what differs. Run the workflow 'itch.io' by hand to update it. If that fails too, see 'itch.io' in docs/DEPLOY.md."
+          exit 1
