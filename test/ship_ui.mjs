@@ -10,7 +10,10 @@
  *   - a legal click repaints the live preview and the part's tab dot
  *   - the keyboard skips refused colours instead of dead-ending on them
  *   - the paint survives a reload
- *   - ?gold=1 shows gold without touching the paint underneath
+ *   - ?gold=1 shows the #1's ship and editor without touching the paint
+ *     underneath, and only on a local or staging address
+ *
+ * The real #1, signed in against a stand-in board, is test/ship_crown.mjs.
  *
  * No backend: the customiser is a local feature and must work with none.
  *
@@ -43,6 +46,12 @@ const check = (name, ok, detail = '') => {
 function startServer() {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(req.url.split('?')[0]);
+    /* No backend means none: the committed config names the live one. */
+    if (rel === '/js/config.js') {
+      res.writeHead(200, { 'Content-Type': MIME['.js'] });
+      res.end('window.SKYHOOK_CONFIG = { supabaseUrl: "", supabaseAnonKey: "" };');
+      return;
+    }
     const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
     if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
     fs.readFile(file, (err, buf) => {
@@ -144,15 +153,15 @@ async function main() {
     await cell(page, '#35e6ff').focus();
     await page.keyboard.press('ArrowRight');
     let landed = await page.evaluate(() => document.activeElement.getAttribute('data-hex'));
-    check('ArrowRight from Signal Cyan paints the next colour, Azure',
+    check('ArrowRight from Cyan paints the next colour, Azure',
       landed === '#1a9dff' && (await saved(page)).window === '#1a9dff', landed);
-    /* Signal Cyan is first in the grid, so ArrowLeft wraps round the end of
+    /* Cyan is first in the grid, so ArrowLeft wraps round the end of
        it: past the locked gold AND the refused Nova White, onto Mint. */
     await cell(page, '#35e6ff').click();
     await cell(page, '#35e6ff').focus();
     await page.keyboard.press('ArrowLeft');
     landed = await page.evaluate(() => document.activeElement.getAttribute('data-hex'));
-    check('ArrowLeft from Signal Cyan wraps past the locked gold and the refused Nova White',
+    check('ArrowLeft from Cyan wraps past the locked gold and the refused Nova White',
       landed === '#1affb0' && (await saved(page)).window === '#1affb0', landed);
 
     /* --- persistence across a reload --- */
@@ -208,6 +217,45 @@ async function main() {
       JSON.stringify(g.mine));
     check('...and it is labelled a preview, not a rank', !g.hidden && /^Preview/.test(g.note), g.note);
     await gold.screenshot({ path: path.join(SHOTS, 'ship_panel_gold.png') });
+    const bytes = await gold.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+    await cell(gold, '#a8ff1f').click();
+    check('a pick in the preview paints the previewed ship',
+      (await gold.evaluate(() => window.SK.Ship.current().body)) === '#a8ff1f');
+    await cell(gold, g.GOLD).click();
+    check('...and gold goes back on, without claiming anything is kept',
+      (await gold.textContent('#sh-msg')) === 'Body: Gold.', await gold.textContent('#sh-msg'));
+    await cell(gold, '#a8ff1f').click();
+    check('...and nothing about it is saved',
+      (await gold.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))) === bytes);
+
+    /* Storage blocked: the pick still paints, and nothing says it is saved. */
+    const shut = await browser.newContext({ viewport: { width: 420, height: 900 } });
+    await shut.addInitScript(() => Object.defineProperty(window, 'localStorage',
+      { get() { throw new Error('blocked'); } }));
+    const bare = await shut.newPage();
+    await bare.goto(base, { waitUntil: 'load' });
+    await bare.waitForFunction('!!(window.SK && window.SK.UIShip)');
+    await bare.evaluate(() => window.SK.UIShip.open());
+    await cell(bare, '#a8ff1f').click();
+    const said = await bare.evaluate(() => [window.SK.Ship.current().body,
+      document.getElementById('sh-note').textContent, document.getElementById('sh-msg').textContent]);
+    check('with storage blocked the panel does not claim to save',
+      said.join('|') === '#a8ff1f|This browser blocks saving|Body: Acid. Until you close the game.', said.join('|'));
+    await shut.close();
+
+    /* The same address on the public site: the files are these, the name in
+       the address bar is not. Nothing leaves the machine. */
+    for (const host of ['skyhookplay.com', 'localhost.example.com']) {
+      const pub = await ctx.newPage();
+      await pub.route(url => url.hostname === host, async route => {
+        const local = base + route.request().url().split('/').slice(3).join('/');
+        await route.fulfill({ response: await route.fetch({ url: local }) });
+      });
+      await pub.goto(`https://${host}/?gold=1`, { waitUntil: 'load' });
+      await pub.waitForFunction('!!(window.SK && window.SK.UIShip)');
+      check(`?gold=1 does nothing on ${host}`, (await pub.evaluate(() => window.SK.Ship.isChampion())) === false);
+      await pub.close();
+    }
 
     check('no page errors', errors.length === 0, errors.join(' | '));
   } finally {

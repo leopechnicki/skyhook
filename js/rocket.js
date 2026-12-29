@@ -38,8 +38,8 @@
  * ---------------------------
  * They used to be six module-level constants. They are now DERIVED from the
  * paint js/ship.js owns - SK.Ship.current() - which is the player's chosen
- * nose / window / body / fire, or gold on all four while they are #1 on the
- * board. This file still decides how a colour is USED (which surface is lit,
+ * nose / window / body / fire, with gold over the parts they keep gold while
+ * they are #1 on the board. This file still decides how a colour is USED (which surface is lit,
  * which is shaded, what the plume fades to); it no longer decides what the
  * colour IS, and it does not decide whether a combination reads - that is
  * SK.Ship.readable(), which judges what this file would paint.

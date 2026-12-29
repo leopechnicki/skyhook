@@ -36,6 +36,7 @@ export async function startStub(opts = {}) {
   const calls = [];
   const missing = [];
   const posted = [];
+  const paints = [];
   const board = NAMES.map((username, i) => ({
     username, score: Math.round(42000 / (1 + i * 0.55)), hooks: 300 - i * 12, altitude: 9000 - i * 300
   }));
@@ -75,6 +76,7 @@ export async function startStub(opts = {}) {
         if (p.startsWith('/rest/v1/rpc/admin_')) {
           return send(200, ranked().map((r, i) => ({ ...r, user_id: 'p' + i, banned: false, is_admin: r.username === 'testpilot' })));
         }
+        if (p === '/rest/v1/rpc/set_ship_paint') paints.push(JSON.parse(body));
         if (p === '/rest/v1/scores' && req.method === 'POST') {
           const run = [].concat(JSON.parse(body))[0];
           posted.push(run);
@@ -110,7 +112,10 @@ export async function startStub(opts = {}) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}${o.at}?seed=4242`,
-    calls, posted, missing,
+    calls, posted, missing, paints,
+    /* Somebody beats everybody, and can be beaten again. */
+    overtake: () => { board.push({ username: 'nova_ace', score: 999999, hooks: 900, altitude: 40000 }); },
+    giveBack: () => { board.splice(board.findIndex(r => r.username === 'nova_ace'), 1); },
     close: () => { server.closeAllConnections(); server.close(); }
   };
 }
