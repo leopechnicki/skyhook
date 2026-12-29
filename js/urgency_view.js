@@ -378,9 +378,20 @@
     if (this._share(COLLAPSE) > 0) this._neutrinos(ctx, y, A * this._share(COLLAPSE), calm);
     if (this._share(BREAKOUT) > 0) this._crown(ctx, y, A * this._share(BREAKOUT), calm);
 
-    /* The old surface stays solid under the new one, so the limb never dims.
-       Only the last stage has none: there it fades. */
-    if (this.age < FADE && this.was !== EJECTA) this._dome(ctx, this.was, y, A * (this.stage === EJECTA ? this._share(this.was) : 1), calm);
+    /* The old star fades with its glow. Inside the limb it is drawn once more,
+       as strong as it takes for the two surfaces to add up to A: no dip there
+       and no step at the end. The last stage has no surface. */
+    if (this.age < FADE && this.was !== EJECTA) {
+      k = this.age / FADE;
+      var old = A * (1 - k);
+      this._dome(ctx, this.was, y, old, calm);
+      if (this.stage !== EJECTA && old < 1) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(W / 2, y + R, R + 1, 0, TAU); ctx.clip();
+        this._dome(ctx, this.was, y, 1 - (1 - old / (1 - A * k)) / (1 - old), calm);
+        ctx.restore();
+      }
+    }
     if (this.stage !== EJECTA) this._dome(ctx, this.stage, y, A * this._share(this.stage), calm);
 
     if (!calm && this.burst < 0.55) arc(ctx, y, R, lerp(5, 2, Math.min(1, this.burst / 0.35)), A * (1 - this.burst / 0.55), '#ffb08a');
@@ -441,10 +452,16 @@
 
   View.prototype._crown = function (ctx, y, a, calm) {
     var m = calm ? 0.5 : 0.5 + 0.5 * Math.sin(this.clock * TAU / 2.6);
+    ctx.save();
+    /* Outside the limb only: the roots would show through a dimmed surface. */
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(W / 2, y + R, R, 0, TAU);
+    ctx.clip('evenodd');
     ctx.globalCompositeOperation = 'lighter';
     blit(ctx, S.crown[0], y, a * (0.25 + 0.75 * m), 0.96 + 0.04 * m);
     blit(ctx, S.crown[1], y, a * (1 - 0.75 * m), 1 - 0.04 * m);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
   };
 
   View.prototype._ejecta = function (ctx, y, a, calm) {
@@ -467,14 +484,24 @@
     }
   };
 
-  /* A dark lane under the release guide, where the star is bright. */
+  /* A dark lane under the release guide, where the star is bright: over clear
+     sky it would be a black bar. World space. */
   View.prototype.underGuide = function (ctx, x0, y0, x1, y1) {
     var a = this.game.urg.star ? this.a * (this._share(BREAKOUT) + this._share(EJECTA)) : 0;
     if (a <= 0) return;
+    var from = this.game.camY + this.top - 90, dy = y1 - y0 || 0.01;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, a);
-    ctx.strokeStyle = 'rgba(4,5,14,.76)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.strokeStyle = '#04050e'; ctx.lineWidth = 9;
+    /* Five steps of 6 px to full strength, then the rest of the line. */
+    for (var i = 0; i < 6; i++) {
+      var t0 = (from + i * 6 - y0) / dy, t1 = i < 5 ? t0 + 6 / dy : dy > 0 ? 1 : 0;
+      var lo = clamp(Math.min(t0, t1), 0, 1), hi = clamp(Math.max(t0, t1), 0, 1);
+      if (hi <= lo) continue;
+      ctx.globalAlpha = Math.min(1, a) * 0.76 * (i + 1) / 6;
+      ctx.beginPath();
+      ctx.moveTo(lerp(x0, x1, lo), lerp(y0, y1, lo)); ctx.lineTo(lerp(x0, x1, hi), lerp(y0, y1, hi));
+      ctx.stroke();
+    }
     ctx.restore();
   };
 

@@ -5,6 +5,7 @@
  *   - the page talks to nobody, and its switch keeps the seed;
  *   - with urgency off, every pixel is the shipping game;
  *   - the star stays low, and stands still for reduced motion;
+ *   - one stage fades into the next, no step and no dip;
  *   - one alarm at a time;
  *   - no gradient is built per frame.
  *
@@ -142,7 +143,7 @@ try {
       }
       const make = ctx.createRadialGradient, line = ctx.createLinearGradient;
       ctx.createRadialGradient = ctx.createLinearGradient = () => { out.gradients++; return make.call(ctx, 0, 0, 0, 0, 0, 1); };
-      star(); g.urgView.orbit(ctx);
+      star(); g.urgView.orbit(ctx); g.urgView.underGuide(ctx, 200, 0, 260, 900);
       ctx.createRadialGradient = make; ctx.createLinearGradient = line;
       return out;
     });
@@ -150,6 +151,44 @@ try {
     check(`${tag}: no pixel of the star above y 550`, r.top >= 550, `highest ${r.top}`);
     check(`${tag}: ${calm ? 'two frames are the same' : 'every stage moves'}`, r.still.every(n => calm ? n === 0 : n > 200), r.still.join(', ') + ' px changed');
     check(`${tag}: no gradient is built per frame`, r.gradients === 0);
+    await page.context().close();
+  }
+
+  /* ---- from one stage to the next ------------------------------------------ */
+  {
+    const page = await open('/urgency-lab.html?seed=7&mode=star');
+    const r = await page.evaluate(() => {
+      const T = SK.Urgency.T, out = [];
+      T.PULL = 0;
+      /* Mean light (0-255) of a band along the limb, from q0 to q1 px below it. */
+      const band = (data, q0, q1) => {
+        let sum = 0, n = 0;
+        for (let x = 60; x <= 420; x += 6) for (let q = q0; q <= q1; q++) {
+          const y = Math.round(g.urgView.top + 460 - Math.sqrt(460 * 460 - (x - 240) ** 2) + q), i = (y * 480 + x) * 4;
+          if (y < 880) { sum += data[i] + data[i + 1] + data[i + 2]; n += 3; }
+        }
+        return sum / n;
+      };
+      for (const dim of [1, 0.45]) for (const [from, to] of [[0.66, 0.55], [0.44, 0.33], [0.38, 0.5], [0.58, 0.72]]) {
+        g.start(7);
+        g.player.y = -1e4;
+        g.urg.dist = from * T.DIST_MAX; g.urgView = new SK.UrgencyView(g, () => false);
+        g.urgView.age = 99; g.urg.dist = to * T.DIST_MAX; g.urgView.top = 780;
+        const was = g.urgView.stage, glow = [], surface = [];
+        while (g.urgView.stage === was) g.urgView.tick(1 / 60);
+        for (let i = 0; i < 44; i++) {
+          g.urgView.a = dim;
+          const data = shot(() => { ctx.fillStyle = '#04050e'; ctx.fillRect(0, 0, 480, 880); g.urgView.behind(ctx); });
+          glow.push(band(data, -22, -5)); surface.push(band(data, 3, 20));
+          g.urgView.tick(1 / 60);
+        }
+        const step = v => Math.max(...v.slice(31).map((x, i) => Math.abs(x - v[30 + i])));
+        out.push({ step: Math.max(step(glow), step(surface)), dip: Math.min(...surface) / Math.min(surface[0], surface[43]) });
+      }
+      return out;
+    });
+    check('no step in the light when a stage has faded out', r.every(x => x.step < 8), r.map(x => x.step.toFixed(1)).join(', '));
+    check('the surface is never darker between two stages than at both ends', r.every(x => x.dip > 0.9), r.map(x => x.dip.toFixed(2)).join(', '));
     await page.context().close();
   }
 
