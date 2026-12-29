@@ -68,7 +68,8 @@ Everything that lives in the repo:
 | `.dockerignore` | Keeps the test suite, docs and `node_modules` out of the build context. |
 | `.github/workflows/deploy.yml` | Test suite -> container smoke test (production AND staging variants) -> `flyctl deploy --remote-only` on push to `main`. Production only. |
 | `.github/workflows/staging.yml` | Staging, on demand: `action=up` + `branch` deploys that branch to `skyhook-staging`; `action=down` scales it to zero. Manual trigger only. See "Staging: up and down". |
-| `.github/workflows/itch.yml` | After every deploy, sends the version production serves to itch.io. Every day, fails if the two differ. See "itch.io". |
+| `.github/workflows/itch.yml` | After every deploy, sends the version production serves to itch.io. See "itch.io". |
+| `.github/workflows/itch-daily.yml` | Every day, fails if itch.io is not on production's version. |
 | `tools/itch.mjs` | Builds the itch.io package from the Dockerfile's own file list, and compares the two sites file by file. |
 | `fly.staging.toml` | The staging app. A separate file, not a flag on `fly.toml`, so the production app name and the staging app name are never in the same command line. |
 | `staging/` | The only two files that differ on staging: the config naming staging's own Supabase project and a `Disallow: /` robots.txt. Copied over the originals by the Dockerfile, and only when built with `--build-arg SKYHOOK_ENV=staging`. |
@@ -321,13 +322,12 @@ own servers. It must always be the version skyhookplay.com serves. An older copy
 is not only missing features: it sends its runs without data the leaderboard now
 expects, so real scores from it can be held back from the board.
 
-`.github/workflows/itch.yml` does that:
+Two workflows do that:
 
-| When | What it does |
-|---|---|
-| After every run of `deploy` on `main` | Compares the two sites. If they differ, sends itch.io the commit production serves, then compares again. |
-| Every day, 06:23 UTC | Compares only, and fails if they differ. |
-| By hand | The same as after a deploy: `gh workflow run itch.yml --repo leopechnicki/skyhook` |
+| Workflow | When | What it does |
+|---|---|---|
+| `itch.yml` | After every run of `deploy` on `main`, or by hand: `gh workflow run itch.yml --repo leopechnicki/skyhook` | Compares the two sites. If they differ, sends itch.io the commit production serves, then compares again. |
+| `itch-daily.yml` | Every day, 06:23 UTC | Compares only, and fails if they differ. |
 
 Both sites carry `/version.json` with the commit they were built from. The
 comparison does not stop there: it fetches every file from both sites and checks
@@ -368,13 +368,14 @@ upload to a new channel, and stays for the next ones.
 | itch.io was NOT updated | The secret is missing. See "The key". |
 | itch.io was not checked | A site did not answer, or production has no `/version.json` (it was deployed by hand without `--build-arg SKYHOOK_COMMIT=$(git rev-parse HEAD)`). The log says which. Run it again, or deploy again. |
 | `butler push` failed | Usually a revoked key. Make a new one. |
-| itch.io did not get the new version | The upload went through but the page serves another file. See "The channel on itch.io". |
-| itch.io is not on the same version | The daily check. Run the workflow by hand. |
+| itch.io is not known to have the new version | The upload went through. If the log says the sites differ, the page serves another file: see "The channel on itch.io". If it names a site that did not answer, run it again. |
+| itch.io is not known to be on skyhookplay.com's version | The daily check. Run `itch.yml` by hand. |
 
-GitHub switches a scheduled workflow off after 60 days without activity in a
-public repository. The run after each deploy does not depend on that. To switch
-the daily check back on:
-`gh workflow enable itch.yml --repo leopechnicki/skyhook`.
+GitHub switches off every workflow file that has a schedule once a public
+repository has been quiet for 60 days, whatever else starts that file. That is
+why the daily check is a file of its own: the update after a deploy has no
+schedule and keeps running. To switch the daily check back on:
+`gh workflow enable itch-daily.yml --repo leopechnicki/skyhook`.
 
 ---
 

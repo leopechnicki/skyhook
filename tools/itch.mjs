@@ -15,8 +15,8 @@
  * `check` reads the version production reports, then compares every file on
  * both sites with that commit. Exit 0 same, 1 different, 2 could not tell.
  *
- * No dependencies. .github/workflows/itch.yml runs it; docs/DEPLOY.md explains
- * it; test/itch.mjs and test/itch_frame.mjs test it.
+ * No dependencies. .github/workflows/itch.yml and itch-daily.yml run it;
+ * docs/DEPLOY.md explains it; test/itch.mjs and test/itch_frame.mjs test it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,8 +81,7 @@ const internal = conf => [...conf.matchAll(/location\s*=\s*\/(\S+)\s*\{\s*intern
 
 /* Every file a browser can fetch from production, plus the stamp.
    Map of name -> Buffer, with index.html at the root. */
-export function buildPackage(commit) {
-  const src = source(commit);
+export function buildPackage(commit, src = source(commit)) {
   const files = new Map();
   for (const [from, to] of copies(src.read('Dockerfile').toString())) {
     const clean = p => path.posix.normalize(p).replace(/^\.\/?$/, '');
@@ -221,7 +220,7 @@ async function main([cmd, ...rest], sites) {
     opt[rest[i].slice(2)] = rest[i + 1];
   }
   if (cmd === 'build') {
-    const commit = git('rev-parse', '--verify', `${opt.commit || 'HEAD'}^{commit}`).toString().trim();
+    const commit = git('rev-parse', '--verify', `${opt.commit ?? 'HEAD'}^{commit}`).toString().trim();
     const files = (sites?.pack || buildPackage)(commit);
     const bad = problems(files);
     if (bad.length) throw new Error(`this package would not work on itch.io:\n  ${bad.join('\n  ')}`);
@@ -242,10 +241,12 @@ async function main([cmd, ...rest], sites) {
     const until = Date.now() + 1000 * Number(opt.wait || 0);
     let r;
     for (;;) {
-      r = await compare(sites);
-      if (!r.differs.length || Date.now() >= until) break;
-      console.log(`not the same yet (${r.differs.length} differences), looking again in 15 s`);
-      await new Promise(done => setTimeout(done, 15000));
+      let why;
+      try { r = await compare(sites); why = r.differs.length && `${r.differs.length} differences`; }
+      catch (e) { if (Date.now() >= until) throw e; why = e.message; }
+      if (!why || Date.now() >= until) break;
+      console.log(`not the same yet (${why}), looking again in 15 s`);
+      await new Promise(done => setTimeout(done, sites?.pause ?? 15000));
     }
     console.log(`production  ${r.commit}\nitch.io     ${r.itch || 'no version stamp'}  (${r.folder})`);
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${r.commit}\n`);

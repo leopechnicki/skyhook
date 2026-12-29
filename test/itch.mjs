@@ -4,7 +4,8 @@
  *               is the commit's own bytes
  *   COMPARISON  "same" only when every file on both sites is that commit's;
  *               a site that does not answer is an error, never "same"
- *   WORKFLOW    itch.yml is red whenever itch.io was not updated or not checked
+ *   WORKFLOWS   red whenever itch.io was not updated or not checked, and only
+ *               main's own code ever runs beside the key
  *
  * The other half of the package proof needs Docker: the `image` job in
  * deploy.yml diffs the package against the folder nginx serves.
@@ -59,6 +60,9 @@ for (const line of ['COPY --chown=1:1 a.html ./', 'COPY *.html ./', 'ADD a.html 
     /cannot read/.test(await throws(() => copies(docker.replace('COPY css/ ./css/', line)))));
 }
 
+const clash = { read: f => Buffer.from(f === 'Dockerfile' ? docker.replace('COPY css/ ./css/', 'COPY css/ ./css/\nCOPY LICENSE ./js') : 'x'), list: d => [`${d}a`] };
+check('a name that is both a file and a folder stops the build', /both a file and a folder/.test(await throws(() => buildPackage(null, clash))));
+
 const head = execFileSync('git', ['rev-parse', 'HEAD']).toString().trim();
 const built = buildPackage(head);
 check('a build from a commit is stamped with it', commitIn(built.get(STAMP)) === head);
@@ -88,10 +92,10 @@ const TAG = '<script defer src="https://static.itch.io/htmlgame.js" type="text/j
 const pageFor = src => `<div data-iframe="&lt;iframe id=&quot;game_drop&quot; src=&quot;${src}index.html?v=1&quot;&gt;&lt;/iframe&gt;">`;
 
 /* Two sites on one port: /live/ and /html/7/, with the itch.io page at /page. */
-async function sites(live, itch, { page, broken, tag = TAG, pack, ask = compare } = {}) {
+async function sites(live, itch, { page, broken, tag = TAG, pack, stumble, ask = compare } = {}) {
   const server = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname, base = `http://127.0.0.1:${server.address().port}`;
-    if (p === broken) { res.writeHead(503).end(); return; }
+    if (p === broken || (p === '/page' && stumble?.())) { res.writeHead(503).end(); return; }
     if (p === '/page') { res.end(page ?? pageFor(`${base}/html/7/`)); return; }
     const m = /^\/(live|html\/7)\/(.*)$/.exec(p);
     const body = m && (m[1] === 'live' ? live : itch).get(m[2]);
@@ -100,7 +104,7 @@ async function sites(live, itch, { page, broken, tag = TAG, pack, ask = compare 
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${server.address().port}`;
-  try { return await ask({ production: `${base}/live/`, itchPage: `${base}/page`, pack }); }
+  try { return await ask({ production: `${base}/live/`, itchPage: `${base}/page`, pack, pause: 10 }); }
   finally { server.closeAllConnections(); server.close(); }
 }
 const but = (f, body) => { const m = new Map(built); if (body === null) m.delete(f); else m.set(f, Buffer.from(body)); return m; };
@@ -150,10 +154,14 @@ check('check: same is exit 0', e0.code === 0 && /^SAME/m.test(e0.said), says(e0)
 check('check: different is exit 1, and names production\'s commit',
   e1.code === 1 && /^DIFFERENT/m.test(e1.said) && !/SAME/.test(e1.said) && e1.out === `commit=${head}\n`, says(e1));
 for (const [name, args, opts] of [['a site that does not answer', ['check'], { broken: '/page' }],
-  ['a --wait that is not seconds', ['check', '--wait', '10m'], {}], ['a word it does not know', ['chekc'], {}]]) {
+  ['a --wait that is not seconds', ['check', '--wait', '10m'], {}], ['a word it does not know', ['chekc'], {}],
+  ['a build of no commit at all', ['build', '--commit', ''], {}]]) {
   const r = await exit(args, built, old, opts);
   check(`${name} is exit 2`, r.code === 2 && /ERROR/.test(r.said), says(r));
 }
+let asked = 0;
+const late = await exit(['check', '--wait', '60'], built, built, { stumble: () => ++asked <= 3 });
+check('while it waits, a site that fails once is asked again', late.code === 0 && asked === 4 && /not the same yet \(.*HTTP 503/.test(late.said), says(late));
 const shell = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../tools/itch.mjs', import.meta.url)), ...args]).status;
 check('...and the shell gets that code', shell('chekc') === 2 && shell('build') === 0);
 const lame = await exit(['build'], built, built, { pack: () => { const m = new Map(built); m.delete('js/ship.js'); return m; } });
@@ -164,12 +172,13 @@ check('build refuses a package that would not work', lame.code === 2 && /js\/shi
  * that exits the way tools/itch.mjs would. */
 
 const yml = f => fs.readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8').replace(/\r/g, '');
-const deploy = yml('deploy.yml'), itchYml = yml('itch.yml');
-const steps = itchYml.split(/^ {6}- /m).slice(1).map(text => ({
+const deploy = yml('deploy.yml'), itchYml = yml('itch.yml'), daily = yml('itch-daily.yml');
+const stepsOf = file => file.split(/^ {6}- /m).slice(1).map(text => ({
   name: /^name: (.*)$/m.exec(text)?.[1],
   when: /^ {8}if: (.*)$/m.exec(text)?.[1] || '',
   run: (/^ {8}run: \|\n((?: {10}.*\n|\n)+)/m.exec(text)?.[1] || /^ {8}run: (.*)$/m.exec(text)?.[1] || '').replace(/^ {10}/gm, '')
 }));
+const steps = [...stepsOf(itchYml), ...stepsOf(daily).map(s => ({ ...s, name: `daily: ${s.name}` }))];
 const order = name => steps.findIndex(s => s.name === name);
 const step = name => steps[order(name)] || { when: '', run: 'echo "no such step"' };
 
@@ -200,18 +209,36 @@ check('no key: red, and it says itch.io was NOT updated and how to fix it',
 check('...whenever the sites differ and the key is missing',
   step('itch.io was NOT updated, there is no key').when === `${differ} && env.HAS_KEY != 'true'` &&
   /HAS_KEY: \$\{\{ secrets\.BUTLER_API_KEY != '' \}\}/.test(itchYml));
-check('the daily check is red when the sites differ',
-  runStep('The two sites differ').code === 1 &&
-  step('The two sites differ').when === `${differ} && github.event_name == 'schedule'`);
-check('both of those stop the run before anything is uploaded',
-  order('The two sites differ') > order('Compare the two sites') &&
-  order('itch.io was NOT updated, there is no key') > order('Compare the two sites') &&
-  Math.max(order('The two sites differ'), order('itch.io was NOT updated, there is no key')) < order('Get butler') &&
-  order('Get butler') < order('Send it to itch.io'));
+check('...before anything is uploaded',
+  order('Compare the two sites') >= 0 && order('Compare the two sites') < order('itch.io was NOT updated, there is no key') &&
+  order('itch.io was NOT updated, there is no key') < order('Get butler') && order('Get butler') < order('Send it to itch.io'));
 check('an upload is always compared again, and red if the page did not follow',
   order('Compare again') > order('Send it to itch.io') && step('Compare again').when === step('Send it to itch.io').when &&
   runStep('Compare again', 0).code === 0 && [1, 2].every(code => runStep('Compare again', code).code === 1));
-check('no step is allowed to fail quietly', !/continue-on-error|\|\| true/.test(itchYml));
+check('no step is allowed to fail quietly', !/continue-on-error|\|\| true/.test(itchYml + daily));
+
+/* GitHub switches off a workflow file with a schedule after 60 quiet days, so
+   the one that does the updating must not have one. */
+check('the update has no schedule of its own, the daily check has', !/^  schedule:/m.test(itchYml) && /^  schedule:\n    - cron: /m.test(daily));
+check('the daily check always runs, and is red unless the sites are the same', !/^    if:/m.test(daily) &&
+  step('daily: Compare the two sites').when === '' && [0, 1, 2].every(code => runStep('daily: Compare the two sites', code).code === (code ? 1 : 0)));
+
+/* Beside the key: main's code, a butler we know, and the commit production serves. */
+check('a pull request, from a fork or not, never starts the update',
+  /^    if: github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.event != 'pull_request'$/m.test(itchYml));
+for (const [file, text] of [['itch.yml', itchYml], ['itch-daily.yml', daily]]) {
+  check(`${file} runs main's code and nothing else`,
+    (text.match(/actions\/checkout/g) || []).length === 1 && /checkout@v4\n        with:\n          ref: main\n/.test(text) &&
+    !/head_sha|head_branch|head_ref|git (checkout|switch|fetch)/.test(text));
+}
+check('butler is checked before it is unpacked',
+  /butler\/linux-amd64\/[\d.]+\/archive/.test(step('Get butler').run) &&
+  /echo "[0-9a-f]{64}  \$RUNNER_TEMP\/butler\.zip" \| sha256sum -c\n\s*unzip/.test(step('Get butler').run));
+check('what is sent is the commit production named',
+  /^ {10}COMMIT: \$\{\{ steps\.compare\.outputs\.commit \}\}$/m.test(itchYml) &&
+  /build --commit "\$COMMIT" --dir/.test(step('Send it to itch.io').run));
+check('a deploy is red unless the live site reports its commit',
+  /\[ "\$live" = "\$want" \] \|\| \{ echo "FAIL: [^\n]*exit 1; \}/.test(deploy));
 fs.rmSync(tmp, { recursive: true });
 
 console.log(fails ? `\n${fails} FAILED` : '\nall itch.io package checks passed');

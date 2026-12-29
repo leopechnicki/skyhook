@@ -1,11 +1,9 @@
 # SKYHOOK - keep https://leopechnicki.itch.io/skyhook on the same version as
 # https://skyhookplay.com.
 #
-#   after a deploy   compare the two sites, send itch.io the version production
-#                    serves if they differ, then compare again
-#   every day        compare only. It never repairs: a difference means the run
-#                    after the deploy failed, and hiding that would hide why
-#   by hand          the same as after a deploy
+# After every deploy, or by hand: compare the two sites, send itch.io the version
+# production serves if they differ, then compare again. itch-daily.yml looks once
+# a day whether this worked. Do not add a schedule here: that file says why.
 #
 # Production is asked which commit it serves; nothing here assumes the deploy
 # worked. So a deploy that failed changes nothing, and after a rollback itch.io
@@ -19,8 +17,6 @@ on:
     workflows: [deploy]
     types: [completed]
     branches: [main]
-  schedule:
-    - cron: '23 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -64,12 +60,6 @@ jobs:
           fi
           echo "differs=$code" >> "$GITHUB_OUTPUT"
 
-      - name: The two sites differ
-        if: steps.compare.outputs.differs == '1' && github.event_name == 'schedule'
-        run: |
-          echo "::error title=itch.io is not on the same version as skyhookplay.com::Run this workflow by hand to update it. If that fails too, see 'itch.io' in docs/DEPLOY.md."
-          exit 1
-
       - name: itch.io was NOT updated, there is no key
         if: steps.compare.outputs.differs == '1' && env.HAS_KEY != 'true'
         run: |
@@ -109,7 +99,7 @@ jobs:
         if: steps.compare.outputs.differs == '1'
         run: |
           node tools/itch.mjs check --wait 600 && exit 0
-          echo "::error title=itch.io did not get the new version::The upload was sent, but the public page still serves something else. See 'itch.io' in docs/DEPLOY.md."
+          echo "::error title=itch.io is not known to have the new version::The upload was sent, but the public page was not seen serving it. This step's log says why. See 'itch.io' in docs/DEPLOY.md."
           exit 1
 
       - name: The next update will need a key
