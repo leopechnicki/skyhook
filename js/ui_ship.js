@@ -18,17 +18,23 @@
  * says why instead of painting it. The grey is only the explanation: the
  * click routes through SK.Ship.set(), which asks the same why() and refuses,
  * so deleting the aria-disabled attribute in devtools changes nothing. The
- * gold chip is the same machine - rendered LOCKED, refused by set() because
- * GOLD is not in SWATCHES.
+ * gold cell is the same machine: the twelfth colour, LOCKED for everybody but
+ * the #1, and refused by set() until the leaderboard says otherwise.
+ *
+ * Everything on screen - the preview, the tab dots, the selected cell - shows
+ * SK.Ship.current(), the ship being flown. For a #1 that is their own paint
+ * with gold over the parts they have not repainted.
  *
  * THE RESIDUAL GAP, STATED PLAINLY
  * --------------------------------
  * "Am I #1?" is answered from the PUBLIC leaderboard read, in the client. A
  * player with devtools can call SK.Ship.forceChampion(true) - or just load
  * ?gold=1 - and paint their own rocket gold. Nothing stops that and nothing
- * here pretends otherwise. It is cosmetic, local, and not persisted: SKYHOOK
- * renders one ship, the player's own, and no other player ever sees it. There
- * is no server-side claim to forge because the crown is never transmitted.
+ * here pretends otherwise. It is cosmetic and local: SKYHOOK renders one
+ * ship, the player's own, and no other player ever sees it. There is no
+ * server-side claim to forge because gold is never transmitted; which parts a
+ * #1 keeps gold is a note in their own browser and means nothing without the
+ * top spot.
  * If ships ever become visible to other players, the crown must move to a
  * signed claim from the server and this note is the place that says so.
  *
@@ -44,10 +50,12 @@
  * would otherwise mean "resume" - and Esc closes the panel without
  * resuming anything.
  *
- * ?gold=1 is deliberate, not an oversight: it is how the gold hull can be
- * LOOKED at - in review, in a screenshot, on staging - without first climbing
- * to the top of a live board. It says "Preview" on screen so it can never be
- * mistaken for the real thing.
+ * ?gold=1 is deliberate, not an oversight: it is how the gold ship and its
+ * editor can be LOOKED at - in review, in a screenshot - without first
+ * climbing to the top of a live board. It works on a developer's machine and
+ * on staging and nowhere else (PREVIEW_HOSTS), it says "Preview" on screen so
+ * it can never be mistaken for the real thing, and nothing picked in it is
+ * saved.
  */
 (function (global) {
   'use strict';
@@ -73,7 +81,12 @@
   var lastFocus = null;
   var part = 'body';         // the part the swatch grid is currently painting
   var tabs = [];             // one per part
-  var cells = [];            // one per swatch, plus the locked gold cell
+  var cells = [];            // one per swatch, plus the gold cell
+  var goldCell = null;       // locked unless this player is #1
+  var wasCrowned = false;    // was the crown real at the last repaint?
+
+  /* Exact names: a substring test would let any host that contains one in. */
+  var PREVIEW_HOSTS = ['localhost', '127.0.0.1', 'skyhook-staging.fly.dev'];
 
   function collect() {
     for (var i = 0; i < IDS.length; i++) {
@@ -101,7 +114,6 @@
   var PREVIEW_THRUST = 0.62;
   /* Nose up and to the right, the way the ship leaves an orbit. */
   var PREVIEW_ANG = -0.32;
-  var PREVIEW_FADE = 40;
   /* Star positions as fractions of the box, so every width gets the same sky. */
   var PREVIEW_STARS = [[0.05, 0.22], [0.13, 0.80], [0.22, 0.12], [0.31, 0.90],
     [0.44, 0.10], [0.52, 0.86], [0.70, 0.14], [0.76, 0.78], [0.88, 0.26], [0.95, 0.64]];
@@ -137,37 +149,11 @@
       ctx.fillRect(PREVIEW_STARS[i][0] * w, PREVIEW_STARS[i][1] * h, 1.5, 1.5);
     }
 
-    /* The preview always shows the player's OWN paint - it is what they are
-       editing, and a preview that stayed gold while they tapped swatches
-       would look exactly like a customiser that does nothing. While they
-       wear the crown the gold ship is drawn beside it, smaller and labelled,
-       because that is what they actually fly until somebody beats them. */
-    var opts = { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.saved(), live: true };
-    var s = h / 120, low = h < 100;
-    if (!SK.Ship.isChampion()) {
-      /* Past this size the plume runs out of the box before the ship does. */
-      SK.Rocket.draw(ctx, w * 0.64, h * 0.46, PREVIEW_ANG, 17 * Math.min(s, 1.15), PREVIEW_T, opts);
-      return;
-    }
-    SK.Rocket.draw(ctx, w * 0.34, h * 0.42, PREVIEW_ANG, (low ? 15 : 13) * s, PREVIEW_T, opts);
-    SK.Rocket.draw(ctx, w * 0.82, h * 0.40, PREVIEW_ANG, (low ? 12 : 10) * s, PREVIEW_T,
-      { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.GOLD, live: true });
-    /* Two ships leave no room for a whole plume, so it fades out at the edge
-       instead of being cut there. */
-    ctx.fillStyle = bg;
-    for (i = 0; i < PREVIEW_FADE; i++) {
-      ctx.globalAlpha = 1 - i / PREVIEW_FADE;
-      ctx.fillRect(i, 0, 1, h);
-    }
-    ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.font = '700 12px Barlow, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd75e';
-    ctx.fillText('#1 GOLD', w * 0.78, h - 8);
-    ctx.fillStyle = '#c6e0f0';
-    ctx.fillText('YOURS', w * 0.30, h - 8);
-    ctx.restore();
+    /* One ship, the one being flown, gold parts included: every pick changes
+       it at once, which is the whole proof that the pick did something. Past
+       this size the plume runs out of the box before the ship does. */
+    SK.Rocket.draw(ctx, w * 0.64, h * 0.46, PREVIEW_ANG, 17 * Math.min(h / 120, 1.15), PREVIEW_T,
+      { burn: PREVIEW_BURN, thrust: PREVIEW_THRUST, paint: SK.Ship.current(), live: true });
   }
 
   /* ------------------------------------------------------------ part tabs */
@@ -200,15 +186,15 @@
   }
 
   function syncTabs() {
-    var mine = SK.Ship.saved();
+    var flown = SK.Ship.current();
     for (var i = 0; i < tabs.length; i++) {
       var t = tabs[i], on = t.part === part;
       t.node.setAttribute('aria-selected', on ? 'true' : 'false');
       t.node.tabIndex = on ? 0 : -1;
       /* Each tab carries its part's current colour, so the four choices can
          be read at a glance without opening each one. */
-      t.dot.style.background = mine[t.part];
-      t.node.setAttribute('aria-label', label(t.part) + ': ' + SK.Ship.nameOf(mine[t.part]));
+      t.dot.style.background = flown[t.part];
+      t.node.setAttribute('aria-label', label(t.part) + ': ' + SK.Ship.nameOf(flown[t.part]));
       if (on) t.node.classList.add('is-on'); else t.node.classList.remove('is-on');
     }
     el['sh-swatches'].setAttribute('aria-label', label(part) + ' colour');
@@ -223,14 +209,14 @@
 
   /* -------------------------------------------------------------- swatches */
 
-  function makeCell(hex, name, locked) {
+  function makeCell(hex, name) {
     var b = doc.createElement('button');
     b.type = 'button';
-    b.className = 'sh-swatch' + (locked ? ' is-locked' : '');
+    b.className = 'sh-swatch';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', 'false');
     b.setAttribute('data-hex', hex);
-    b.title = locked ? (name + ' - top the leaderboard') : name;
+    b.title = name;
 
     var dot = doc.createElement('span');
     dot.className = 'sh-dot';
@@ -239,10 +225,10 @@
 
     var cap = doc.createElement('span');
     cap.className = 'sh-cap';
-    cap.textContent = locked ? '' : name;            // the crown's: sync()
+    cap.textContent = name;
     b.appendChild(cap);
 
-    var cell = { node: b, cap: cap, hex: hex, name: name, locked: !!locked, blocked: '' };
+    var cell = { node: b, cap: cap, hex: hex, name: name, locked: false, blocked: '' };
     b.addEventListener('click', function () { pick(cell); });
     return cell;
   }
@@ -254,30 +240,35 @@
 
     var list = SK.Ship.SWATCHES, i, cell;
     for (i = 0; i < list.length; i++) {
-      cell = makeCell(list[i].hex, list[i].name, false);
+      cell = makeCell(list[i].hex, list[i].name);
       cells.push(cell);
       grid.appendChild(cell.node);
     }
 
-    /* The crown, shown to everybody and takeable by nobody.
+    /* Gold, shown to everybody and takeable by the #1.
      *
      * Hiding it from players who have not earned it was the first version and
      * it was worse: a reward nobody knows exists motivates nobody, and the
      * first time it appeared it would read as a rendering bug. Shown-but-
      * locked states the rule in one cell - this colour exists, it is the #1
-     * spot's, here is what it looks like. */
-    cell = makeCell(SK.Ship.GOLD, 'Champion Gold', true);
-    cells.push(cell);
-    grid.appendChild(cell.node);
+     * spot's, here is what it looks like. For the #1 it is one more swatch. */
+    goldCell = makeCell(SK.Ship.GOLD, SK.Ship.nameOf(SK.Ship.GOLD));
+    goldCell.node.classList.add('is-gold');
+    cells.push(goldCell);
+    grid.appendChild(goldCell.node);
+  }
+
+  function setClass(node, name, on) {
+    if (on) node.classList.add(name); else node.classList.remove(name);
   }
 
   function syncSwatches() {
-    var mine = SK.Ship.saved()[part];
-    var crowned = SK.Ship.isChampion();
+    var flown = SK.Ship.current()[part];
+    goldCell.locked = !SK.Ship.isChampion();
+    goldCell.cap.textContent = goldCell.locked ? 'Reach #1' : 'Gold';
     for (var i = 0; i < cells.length; i++) {
       var c = cells[i];
-      var on = c.locked ? crowned : (c.hex === mine);
-      if (c.locked) c.cap.textContent = crowned ? 'You, #1' : 'Reach #1';
+      var on = c.hex === flown;
       /* Re-asked on every sync, not cached: whether Ice is a legal WINDOW
          depends on what the BODY is right now. */
       c.blocked = (c.locked || on) ? '' : SK.Ship.why(part, c.hex);
@@ -285,21 +276,19 @@
       /* The accessible name is the colour's name, not its hex. "Magenta" is
          the thing a screen-reader user can act on; "#ff7edb" is not. A
          refused colour says why in the same breath. */
-      c.node.setAttribute('aria-label', c.locked ? (c.name + ' - number one only')
+      c.node.setAttribute('aria-label', c.locked ? (c.name + ', locked. Only for the number one player')
         : (c.blocked ? (c.name + ' - unavailable: ' + c.blocked) : c.name));
-      if (c.blocked) {
-        c.node.setAttribute('aria-disabled', 'true');
-        c.node.classList.add('is-blocked');
-        c.node.title = c.name + ' - ' + c.blocked;
-      } else {
-        c.node.removeAttribute('aria-disabled');
-        c.node.classList.remove('is-blocked');
-        c.node.title = c.locked ? (c.name + ' - top the leaderboard') : c.name;
-      }
+      if (c.locked || c.blocked) c.node.setAttribute('aria-disabled', 'true');
+      else c.node.removeAttribute('aria-disabled');
+      setClass(c.node, 'is-locked', c.locked);
+      setClass(c.node, 'is-blocked', !!c.blocked);
+      c.node.title = c.locked ? (c.name + ' - top the leaderboard')
+        : (c.blocked ? (c.name + ' - ' + c.blocked) : c.name);
       /* Only one cell is in the tab order, the way a radio group works: Tab
-         reaches the group, arrows move within it. */
-      c.node.tabIndex = (c.hex === mine && !c.locked) ? 0 : -1;
-      if (on) c.node.classList.add('is-on'); else c.node.classList.remove('is-on');
+         reaches the group, arrows move within it. For a gold part that is the
+         gold cell. */
+      c.node.tabIndex = on ? 0 : -1;
+      setClass(c.node, 'is-on', on);
     }
   }
 
@@ -309,15 +298,18 @@
 
   function syncCrown() {
     var note = el['sh-crown'];
+    el['sh-reset'].setAttribute('aria-label', SK.Ship.isChampion() ? 'Reset to gold' : 'Reset to default');
     if (!SK.Ship.isChampion()) { note.hidden = true; note.textContent = ''; return; }
     note.hidden = false;
     /* Two different true sentences. A player who really is #1 is told what
-       they hold and what happens when they lose it; a player previewing the
-       hull via ?gold=1 is told it is a preview, because the alternative is a
-       panel that congratulates them on a rank they do not have. */
+       they hold and for how long; a player previewing the ship via ?gold=1 is
+       told it is a preview, because the alternative is a panel that
+       congratulates them on a rank they do not have. One line each: the
+       preview above gives up exactly the height of one line for it, so the
+       grid does not move when the leaderboard answers. */
     note.textContent = SK.Ship.isCrowned()
-      ? 'You are #1. Your whole ship is gold while you hold the top spot. The paint you choose here is what you fly when you lose it.'
-      : 'Preview: this is the #1 hull. It is not yours until you top the leaderboard.';
+      ? 'You are #1. Gold is yours while you stay on top.'
+      : 'Preview of the #1 ship. Nothing here is saved.';
   }
 
   function nameOfPlayer() {
@@ -326,6 +318,7 @@
   }
 
   function refresh() {
+    wasCrowned = SK.Ship.isCrowned();
     syncTabs();
     syncSwatches();
     syncCrown();
@@ -334,21 +327,28 @@
 
   function pick(cell) {
     if (cell.locked) {
-      message('Gold belongs to whoever is #1. Top the leaderboard and it is yours.');
+      message('Gold is for the #1 player. Reach #1 to use it.');
       return;
     }
+    var wasGold = SK.Ship.current()[part] === SK.Ship.GOLD;
+    var own = ownPaint();
     if (!SK.Ship.set(part, cell.hex)) {
       /* Refused or already set. why() tells the two apart. */
       message(SK.Ship.why(part, cell.hex));
       return;
     }
-    message(SK.Ship.isChampion()
-      ? (label(part) + ': ' + cell.name + ' saved. You will fly it as soon as you are not #1.')
-      : (label(part) + ': ' + cell.name + '.'));
+    if (cell === goldCell) {
+      /* In the preview nothing is kept, so it does not say so. */
+      message(label(part) + ': Gold.' + (SK.Ship.isCrowned()
+        ? ' Your own ' + SK.Ship.nameOf(SK.Ship.saved()[part]) + ' is kept.' : ''));
+    } else {
+      message(label(part) + ': ' + cell.name + '.' + (wasGold ? ' Pick Gold to put it back.' : ''));
+    }
     /* Persisting to the account is best-effort and deliberately not awaited:
        the paint is already saved locally and already on screen. A slow or
-       dead backend must not make a swatch tap feel slow. */
-    pushToAccount();
+       dead backend must not make a swatch tap feel slow. Gold is not sent:
+       putting it on or off leaves the player's own colours as they were. */
+    if (ownPaint() !== own) pushToAccount();
     refresh();
   }
 
@@ -361,6 +361,8 @@
      added to a given Supabase project at all. Each of those is a silent
      no-op, never an error on screen, because the local copy is the one that
      actually drives the renderer. */
+  function ownPaint() { return JSON.stringify(SK.Ship.saved()); }
+
   function pushToAccount() {
     if (!SK.Online || typeof SK.Online.saveShipPaint !== 'function') return;
     try { SK.Online.saveShipPaint(SK.Ship.toStored()); } catch (e) { /* ignore */ }
@@ -497,7 +499,7 @@
     }
     if (at < 0) return;
     e.preventDefault();
-    /* Skips the locked cell and every refused one, in both directions:
+    /* Skips gold while it is locked and every refused colour, in both directions:
        arrowing onto a colour that cannot be chosen is a dead end the
        keyboard has to back out of. The current colour is never refused, so
        there is always somewhere to land. */
@@ -524,6 +526,46 @@
     next.node.focus();
   }
 
+  /* Reset to how the ship comes. For the #1 that is gold on every part. */
+  function reset() {
+    var gold = SK.Ship.isChampion(), own = ownPaint();
+    if (!SK.Ship.reset()) {
+      message(gold ? 'Already gold on every part.' : 'Already the default.');
+    } else {
+      if (ownPaint() !== own) pushToAccount();
+      message(!gold ? 'Back to Signal Cyan on every part.'
+        : 'Gold on every part.' + (SK.Ship.isCrowned() ? ' Your own colours are kept.' : ''));
+    }
+    refresh();
+  }
+
+  /* The ship changed while the panel is open: a pick here, a paint from the
+     account, or the top spot changing hands. Losing it takes the gold cell
+     away from under the focus and repaints the ship, so both are answered -
+     but only when somebody else is known to be #1. A dead connection or a
+     sign-out also ends the gold, and neither means they were beaten. */
+  function onShipChanged() {
+    var lost = wasCrowned && !SK.Ship.isCrowned();
+    var onGold = doc.activeElement === goldCell.node;
+    if (lost) {
+      message(SK.Ship.championName() && nameOfPlayer()
+        ? 'You are not #1 any more. Your own colours are back.' : '');
+    } else if (!wasCrowned && SK.Ship.isCrowned()) {
+      message('');               // whatever it said was about not being #1
+    }
+    refresh();
+    if (lost && onGold && goldCell.locked) {
+      for (var i = 0; i < cells.length; i++) {
+        if (cells[i].node.tabIndex === 0) { cells[i].node.focus(); break; }
+      }
+    }
+  }
+
+  function previewAsked() {
+    var at = global.location;
+    return !!at && PREVIEW_HOSTS.indexOf(at.hostname) >= 0 && /[?&]gold=1(&|$)/.test(at.search);
+  }
+
   /* ---------------------------------------------------------------- boot */
 
   function boot() {
@@ -548,11 +590,7 @@
 
     el['sh-close'].addEventListener('click', closePanel);
     el['sh-done'].addEventListener('click', closePanel);
-    el['sh-reset'].addEventListener('click', function () {
-      if (SK.Ship.reset()) { pushToAccount(); message('Back to Signal Cyan on every part.'); }
-      else message('Already the default.');
-      refresh();
-    });
+    el['sh-reset'].addEventListener('click', reset);
 
     /* Backdrop click closes, panel click does not - and only a click whose
        pointerdown was ALSO on the backdrop. Same Android WebView behaviour
@@ -593,7 +631,7 @@
        here, a paint arriving from the account, or the crown changing hands
        mid-session while the panel sits open. */
     SK.Ship.onChange(function () {
-      if (open) refresh();
+      if (open) onShipChanged();
     });
     /* Turning the phone changes the size of the preview box. */
     global.addEventListener('resize', function () { if (open) drawPreview(); }, { passive: true });
@@ -608,13 +646,9 @@
 
     wired = true;
 
-    /* The local-only escape hatch that lets the gold hull be seen without
-       first being earned. Cosmetic, per-load, never written anywhere. */
-    try {
-      if (String(global.location && global.location.search || '').indexOf('gold=1') >= 0) {
-        SK.Ship.forceChampion(true);
-      }
-    } catch (e) { /* ignore */ }
+    /* The escape hatch that lets the gold ship be seen without first being
+       earned. Cosmetic, per-load, never written anywhere. */
+    try { if (previewAsked()) SK.Ship.forceChampion(true); } catch (e) { /* ignore */ }
 
     syncPlayerName();
     refreshChampion();

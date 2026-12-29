@@ -55,7 +55,7 @@ The relations are the real ones; only the constants are tuned. Consequences you 
 | `M` | Toggle mute |
 | Pause button (top right, beside mute) / `P` | Pause mid-run; `P` or a tap resumes |
 | `Esc` | Pause (never resumes - it also closes the customiser) |
-| CUSTOMISE SHIP | Paint nose / window / body / fire. On the title, the PAUSED screen and game over; a paint chosen mid-run is on the ship immediately |
+| CUSTOMISE SHIP | Paint nose / window / body / fire. On the title, the PAUSED screen and game over; a paint chosen mid-run is on the ship immediately. Gold is the #1 player's: the ship turns gold while they hold the top spot, they can repaint any part or put gold back, and their own colours return when they lose it. Which parts stay gold is kept in that browser, not on the account |
 
 Add `?seed=123` to the URL to replay a deterministic layout.
 
@@ -183,8 +183,8 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
 | `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
 | `js/ui_online.js` | 975 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
-| `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
-| `js/ui_ship.js` | 574 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
+| `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
+| `js/ui_ship.js` | 672 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
@@ -194,8 +194,9 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/botdef.mjs` | 263 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
 | `test/moderation_db.mjs` | 290 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
 | `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
-| `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
-| `test/ship_ui.mjs` | 193 | The customiser panel in a real browser |
+| `test/ship.mjs` | 912 | Ship paint model: every menu combination and every gold mix readable, gold only for the #1 and never stored, the DB allow-list and palette remap match the client |
+| `test/ship_ui.mjs` | 255 | The customiser panel in a real browser |
+| `test/ship_crown.mjs` | 209 | The #1 player's ship in a real browser: repaint a part, put gold back, lose the top spot with the panel open, get it back |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |

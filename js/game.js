@@ -2013,7 +2013,7 @@
   };
 
   /* The CUSTOMISE SHIP button, wherever the current screen has one. The dot
-     is the body colour the player is flying (gold while crowned). */
+     is the body colour the player is flying (gold when the #1 keeps it gold). */
   Game.prototype._drawShipButton = function (ctx, alpha) {
     var shipRect = this._shipRectNow();
     if (!shipRect) return;

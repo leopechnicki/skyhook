@@ -736,9 +736,10 @@ grant execute on function public.my_rank() to anon, authenticated;
 --      ONCE, in ship_colour_allowed() below, and all four CHECKs call it - four
 --      copies of an eleven-item list is how one of them drifts.
 --
---   2. Champion gold (#ffc21a) is deliberately NOT on the list. Gold is a
---      rank, not a choice: the game paints it while the leaderboard says you
---      are #1 and never stores it, so there is nothing to forge. Writing gold
+--   2. Champion gold (#ffc21a) is deliberately NOT on the list. Gold comes
+--      with a rank: the game offers it, part by part, while the leaderboard
+--      says you are #1, and keeps which parts wear it in the player's own
+--      browser. It is never sent, so there is nothing to forge. Writing gold
 --      into your own row fails the constraint, on any part.
 --
 --   3. The COMBINATION must leave the ship readable (a pale window on a pale

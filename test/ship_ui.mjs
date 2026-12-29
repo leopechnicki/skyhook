@@ -10,7 +10,10 @@
  *   - a legal click repaints the live preview and the part's tab dot
  *   - the keyboard skips refused colours instead of dead-ending on them
  *   - the paint survives a reload
- *   - ?gold=1 shows gold without touching the paint underneath
+ *   - ?gold=1 shows the #1's ship and editor without touching the paint
+ *     underneath, and only on a local or staging address
+ *
+ * The real #1, signed in against a stand-in board, is test/ship_crown.mjs.
  *
  * No backend: the customiser is a local feature and must work with none.
  *
@@ -43,6 +46,12 @@ const check = (name, ok, detail = '') => {
 function startServer() {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(req.url.split('?')[0]);
+    /* No backend means none: the committed config names the live one. */
+    if (rel === '/js/config.js') {
+      res.writeHead(200, { 'Content-Type': MIME['.js'] });
+      res.end('window.SKYHOOK_CONFIG = { supabaseUrl: "", supabaseAnonKey: "" };');
+      return;
+    }
     const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
     if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
     fs.readFile(file, (err, buf) => {
@@ -208,6 +217,30 @@ async function main() {
       JSON.stringify(g.mine));
     check('...and it is labelled a preview, not a rank', !g.hidden && /^Preview/.test(g.note), g.note);
     await gold.screenshot({ path: path.join(SHOTS, 'ship_panel_gold.png') });
+    const bytes = await gold.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+    await cell(gold, '#a8ff1f').click();
+    check('a pick in the preview paints the previewed ship',
+      (await gold.evaluate(() => window.SK.Ship.current().body)) === '#a8ff1f');
+    await cell(gold, g.GOLD).click();
+    check('...and gold goes back on, without claiming anything is kept',
+      (await gold.textContent('#sh-msg')) === 'Body: Gold.', await gold.textContent('#sh-msg'));
+    await cell(gold, '#a8ff1f').click();
+    check('...and nothing about it is saved',
+      (await gold.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))) === bytes);
+
+    /* The same address on the public site: the files are these, the name in
+       the address bar is not. Nothing leaves the machine. */
+    for (const host of ['skyhookplay.com', 'localhost.example.com']) {
+      const pub = await ctx.newPage();
+      await pub.route(url => url.hostname === host, async route => {
+        const local = base + route.request().url().split('/').slice(3).join('/');
+        await route.fulfill({ response: await route.fetch({ url: local }) });
+      });
+      await pub.goto(`https://${host}/?gold=1`, { waitUntil: 'load' });
+      await pub.waitForFunction('!!(window.SK && window.SK.UIShip)');
+      check(`?gold=1 does nothing on ${host}`, (await pub.evaluate(() => window.SK.Ship.isChampion())) === false);
+      await pub.close();
+    }
 
     check('no page errors', errors.length === 0, errors.join(' | '));
   } finally {
