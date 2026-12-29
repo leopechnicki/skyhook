@@ -133,7 +133,7 @@ for (const file of files) {
 }
 
 /* ------------------------------------------------------------- 4. the tokens
- * The specific thing this whole file is defending. Each Fly token may be read
+ * The specific thing this whole file is defending. Each token may be read
  * only by the jobs listed here, in the workflow listed here. If one ever
  * appears anywhere else, the blast radius of every action in that job just
  * became a Fly org. Every workflow is scanned, not just the ones named, so a
@@ -144,10 +144,13 @@ for (const file of files) {
  *                 whether to deploy at all; `deploy` hands it to flyctl.
  *   staging.yml - `up` and `down` both drive flyctl against skyhook-staging,
  *                 with a separate FLY_STAGING_API_TOKEN (never production's).
+ *   itch.yml    - `sync` hands BUTLER_API_KEY to butler. It is not a Fly token,
+ *                 but it can change anything in the itch.io account.
  */
 const TOKEN_READERS = {
   FLY_API_TOKEN:         { 'deploy.yml':  ['preflight', 'deploy'] },
   FLY_STAGING_API_TOKEN: { 'staging.yml': ['up', 'down'] },
+  BUTLER_API_KEY:        { 'itch.yml':    ['sync'] },
 };
 
 /* Jobs are the 2-space keys under `jobs:`; returns [{name, text}]. */
