@@ -208,8 +208,12 @@ export async function compare({ production = PRODUCTION, itchPage = ITCH_PAGE, p
     if (!page) throw new Error(`${itchPage} did not load`);
     const ask = unpackAddress(page, itchPage);
     if (!ask) break;
-    if (looks > 24) throw new Error(`${itchPage} is still unpacking the last upload`);
-    await get(ask, true);
+    const { errors } = JSON.parse(await get(ask, true) ?? '{}');
+    /* Different, not an error: the cure for a bad upload is to send another. */
+    if (looks === 24) {
+      const why = errors ? `cannot unpack the last upload (${errors})` : 'has not unpacked the last upload';
+      return { commit, itch: null, differs: [`itch.io ${why}`], files: 0, folder: itchPage };
+    }
     await new Promise(done => setTimeout(done, pause));
   }
   const folder = gameFolder(page);

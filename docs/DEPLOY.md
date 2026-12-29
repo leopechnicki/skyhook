@@ -373,7 +373,7 @@ and waits, so it is never a visitor's job.
 | itch.io was NOT updated | The secret is missing. See "The key". |
 | itch.io was not checked | A site did not answer, or production has no `/version.json` (it was deployed by hand without `--build-arg SKYHOOK_COMMIT=$(git rev-parse HEAD)`). The log says which. Run it again, or deploy again. |
 | `butler push` failed | Usually a revoked key. Make a new one. |
-| itch.io is not known to have the new version | The upload went through. If the log says the sites differ, the page serves another file: see "The channel on itch.io". If it names a site that did not answer, run it again. |
+| itch.io is not known to have the new version | The upload went through. If the log says the sites differ, the page serves another file: see "The channel on itch.io". If it says itch.io did not unpack the upload, run it again: that sends a new one. If it names a site that did not answer, run it again. |
 | itch.io is not known to be on skyhookplay.com's version | The daily check. Run `itch.yml` by hand. |
 
 GitHub switches off every workflow file that has a schedule once a public
