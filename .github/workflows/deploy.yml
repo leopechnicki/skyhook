@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image
-        run: docker build -t skyhook:ci .
+        run: docker build --build-arg SKYHOOK_COMMIT="$(git rev-parse HEAD)" -t skyhook:ci .
 
       # SITE_ORIGIN here is DELIBERATELY NOT the value fly.toml sets.
       #
@@ -181,6 +181,20 @@ jobs:
           done
 
           echo "OK: container serves the game, and only the game"
+
+      # tools/itch.mjs works out the itch.io package by reading the Dockerfile.
+      # This is the proof that it read it right: the package and the folder
+      # nginx really serves must be the same files with the same bytes, stamp
+      # included. The .gz copies, nginx's own 50x page and the 404 page are the
+      # web server's, not the game's.
+      - name: The itch.io package is what this container serves
+        run: |
+          set -e
+          docker cp skyhook-ci:/usr/share/nginx/html /tmp/served
+          find /tmp/served -name '*.gz' -delete
+          rm /tmp/served/50x.html /tmp/served/404.html
+          node tools/itch.mjs build --dir /tmp/itch-package
+          diff -r /tmp/served /tmp/itch-package
 
       - name: Container logs
         if: always()
@@ -402,7 +416,7 @@ jobs:
       # never needs a registry credential and the layer cache lives next to
       # the thing being deployed.
       - name: Deploy
-        run: flyctl deploy --remote-only
+        run: flyctl deploy --remote-only --build-arg SKYHOOK_COMMIT="$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
@@ -428,6 +442,16 @@ jobs:
           for f in js/game.js js/main.js js/rocket.js js/celestial.js css/style.css screenshot.png privacy.html; do
             curl -sfI "$base/$f" > /dev/null || { echo "FAIL: $f is not 200"; exit 1; }
           done
+          # And it is THIS commit. itch.yml sends itch.io whatever version the
+          # site reports here, so a deploy that forgot to say, or an old machine
+          # still answering, must not pass.
+          want="{\"commit\":\"$GITHUB_SHA\"}"
+          for i in $(seq 1 12); do
+            live=$(curl -sf "$base/version.json" || true)
+            [ "$live" = "$want" ] && break
+            echo "waiting for this commit, got: $live"; sleep 5
+          done
+          [ "$live" = "$want" ] || { echo "FAIL: /version.json is not $GITHUB_SHA"; exit 1; }
           echo "OK: $base is live and complete"
 
   # ------------------------------------------------------- 5. the Pages stub

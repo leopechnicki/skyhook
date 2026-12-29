@@ -6,6 +6,7 @@
 .github
 node_modules
 test
+tools
 docs
 android-app
 

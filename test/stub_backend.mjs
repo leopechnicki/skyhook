@@ -28,10 +28,13 @@ const NAMES = ['nova_kite', 'orbitfox', 'tinycomet', 'pixelmoth', 'zed_01', 'low
  * opts.readOnly     the staging switch: scores are never sent
  * opts.google       offer Google on the sign-in form
  * opts.admin        the signed-in player is an admin
- * opts.top          the signed-in player already holds #1 */
+ * opts.top          the signed-in player already holds #1
+ * opts.at           the folder the game sits in, '/' or '/some/where/'
+ * opts.files        serve these (name -> bytes) and not the working copy */
 export async function startStub(opts = {}) {
-  const o = { online: true, readOnly: false, google: false, admin: false, top: false, ...opts };
+  const o = { online: true, readOnly: false, google: false, admin: false, top: false, at: '/', files: null, ...opts };
   const calls = [];
+  const missing = [];
   const posted = [];
   const paints = [];
   const board = NAMES.map((username, i) => ({
@@ -86,7 +89,7 @@ export async function startStub(opts = {}) {
       });
       return;
     }
-    if (url.pathname === '/js/config.js') {
+    if (url.pathname === o.at + 'js/config.js') {
       res.writeHead(200, { 'Content-Type': MIME['.js'] });
       res.end('window.SKYHOOK_CONFIG = ' + JSON.stringify({
         supabaseUrl: o.online ? `http://127.0.0.1:${server.address().port}/api` : '',
@@ -95,18 +98,21 @@ export async function startStub(opts = {}) {
       }) + ';');
       return;
     }
-    const file = path.join(ROOT, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
-    if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
-    fs.readFile(file, (err, buf) => {
-      if (err) { res.writeHead(404).end('not found'); return; }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    const name = url.pathname.startsWith(o.at) ? decodeURIComponent(url.pathname.slice(o.at.length)) || 'index.html' : null;
+    const answer = (err, buf) => {
+      if (err || !buf) { missing.push(url.pathname); res.writeHead(404).end('not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(name)] || 'application/octet-stream' });
       res.end(buf);
-    });
+    };
+    if (name === null || o.files) { answer(null, o.files && o.files.get(name)); return; }
+    const file = path.join(ROOT, name);
+    if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+    fs.readFile(file, answer);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${server.address().port}/?seed=4242`,
-    calls, posted, paints,
+    url: `http://127.0.0.1:${server.address().port}${o.at}?seed=4242`,
+    calls, posted, missing, paints,
     /* Somebody beats everybody, and can be beaten again. */
     overtake: () => { board.push({ username: 'nova_ace', score: 999999, hooks: 900, altitude: 40000 }); },
     giveBack: () => { board.splice(board.findIndex(r => r.username === 'nova_ace'), 1); },

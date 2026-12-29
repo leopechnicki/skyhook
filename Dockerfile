@@ -66,6 +66,13 @@ RUN set -e; \
     esac; \
     rm -rf /staging
 
+# Which commit this is, readable at /version.json. deploy.yml passes it in and
+# then checks the live site reports it; tools/itch.mjs puts the same file, byte
+# for byte, in the itch.io copy, which is how the two sites are compared. A
+# build that was not told says "unknown", and the comparison then fails.
+ARG SKYHOOK_COMMIT=unknown
+RUN printf '{"commit":"%s"}\n' "$SKYHOOK_COMMIT" > version.json
+
 # ---------------------------------------------------------------------------
 # 2. Serve it.
 # ---------------------------------------------------------------------------

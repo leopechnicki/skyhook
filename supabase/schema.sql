@@ -739,7 +739,7 @@ grant execute on function public.my_rank() to anon, authenticated;
 --   2. Champion gold (#ffc21a) is deliberately NOT on the list. Gold comes
 --      with a rank: the game offers it, part by part, while the leaderboard
 --      says you are #1, and keeps which parts wear it in the player's own
---      browser. It is never sent, so there is nothing to forge. Writing gold
+--      browser. It is never sent. Writing gold
 --      into your own row fails the constraint, on any part.
 --
 --   3. The COMBINATION must leave the ship readable (a pale window on a pale
