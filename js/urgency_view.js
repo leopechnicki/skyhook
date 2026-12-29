@@ -383,7 +383,7 @@
     if (this.age < FADE && this.was !== EJECTA) this._dome(ctx, this.was, y, A * (this.stage === EJECTA ? this._share(this.was) : 1), calm);
     if (this.stage !== EJECTA) this._dome(ctx, this.stage, y, A * this._share(this.stage), calm);
 
-    if (!calm && this.burst < 0.35) arc(ctx, y, R, lerp(5, 2, this.burst / 0.35), A * (1 - this.burst / 0.35), '#ffb08a');
+    if (!calm && this.burst < 0.55) arc(ctx, y, R, lerp(5, 2, Math.min(1, this.burst / 0.35)), A * (1 - this.burst / 0.55), '#ffb08a');
     if (!calm && this.flare < 0.9) {
       k = this.flare / 0.9;
       var out = 1 - (1 - k) * (1 - k) * (1 - k);
@@ -473,7 +473,7 @@
     if (a <= 0) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, a);
-    ctx.strokeStyle = 'rgba(4,5,14,.62)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(4,5,14,.76)'; ctx.lineWidth = 9; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     ctx.restore();
   };
