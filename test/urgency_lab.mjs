@@ -47,11 +47,19 @@ const errors = [], outside = [];
 async function open(url, { width = 390, height = 844, reducedMotion = 'no-preference' } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion });
   await context.route(u => u.hostname !== '127.0.0.1', route => { outside.push(route.request().url()); route.abort(); });
+  /* Two loads of one page must paint the same pixels. Sprites painted on the
+     graphics card round differently from load to load, so every canvas here is
+     painted on the CPU. */
+  await context.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, options) { return get.call(this, type, { ...options, willReadFrequently: true }); };
+  });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(BASE + url);
   await page.waitForFunction(() => window.__SKYHOOK);
-  await page.evaluate(() => document.fonts.ready);
+  /* fonts.ready alone can resolve before a canvas has asked for the font. */
+  await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())));
   /* The loop stands still; step() runs it by hand and shot() paints one frame
      into a canvas of the game's own size. */
   await page.evaluate(() => {
