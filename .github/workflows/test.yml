@@ -163,9 +163,9 @@ jobs:
       # must be byte-for-byte the one that shipped before the colour was
       # configurable (a player who never opens the customiser must not be
       # restyled), no colour on the menu may be dark enough to hide the ship
-      # against the starfield, and champion gold must stay un-pickable and
-      # un-storable - worn only while the board says you are #1, and every way
-      # of not knowing that must degrade to the player's own colour. Also
+      # against the starfield, and champion gold must stay un-storable and
+      # pickable only while the board says you are #1 - every way of not
+      # knowing that must degrade to the player's own colour. Also
       # walks 64 colours through the sprite caches to prove that making the
       # paint configurable did not make them unbounded. Pure Node, no browser.
       - name: Ship paint (default unchanged + gold is earned)
@@ -252,6 +252,11 @@ jobs:
       # record a local high score, and never throw.
       - name: Ship customiser (per-part paint, refusals, reload, gold preview)
         run: node test/ship_ui.mjs
+      # The real #1, signed in against a stand-in board: repaints parts of the
+      # gold ship, puts gold back, loses the top spot with the panel open and
+      # gets their own colours, and gold never appears in what is sent.
+      - name: The number one player's ship (edit it, lose it, get it back)
+        run: node test/ship_crown.mjs
       # Leo: "user is not able to change spaceship after start playing". Real
       # clicks on the canvas: HUD pause -> CUSTOMISE -> repaint -> the run has
       # not moved a tick and the frozen ship shows the paint; same from game

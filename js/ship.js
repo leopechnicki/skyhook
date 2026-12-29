@@ -9,10 +9,11 @@
  *   2. THE MENU     that fixed set, and why it is fixed (see SWATCHES).
  *   3. THE RULE     that no combination may make the ship unreadable, and the
  *                   code that enforces it (see readable() and normalise()).
- *   4. THE CROWN    the golden hull the current #1 on the leaderboard flies.
- *                   It is an OVERRIDE, not a choice: it covers all four parts
- *                   while the player holds the top spot and gives their own
- *                   paint straight back, untouched, when they lose it.
+ *   4. THE CROWN    gold, which only the current #1 on the leaderboard can
+ *                   wear. It starts on all four parts and the #1 may repaint
+ *                   any of them, or put the gold back. It is a LAYER over
+ *                   their own paint, never a colour in it, so losing the top
+ *                   spot gives every part straight back.
  *
  * FOUR PARTS, AND WHY A MENU IS NO LONGER ENOUGH ON ITS OWN
  * --------------------------------------------------------
@@ -41,7 +42,7 @@
  *
  * test/ship.mjs walks all 12^4 menu combinations through both.
  *
- * The defaults are Signal Cyan on every part, and that is not a taste call:
+ * The defaults are Cyan on every part, and that is not a taste call:
  * js/rocket.js's derivation on #35e6ff reproduces the six constants it
  * hardcoded before any of this existed. A player who never opens the
  * customiser sees the game they already had; test/ship.mjs asserts that.
@@ -66,6 +67,12 @@
      all four parts, so a player who painted their ship before this change
      keeps the ship they painted. */
   var LEGACY_KEY = 'skyhook.shipColour';
+  /* The parts a #1 has taken OFF gold, as a JSON list of part names. It holds
+     the exceptions rather than the gold parts so that "nothing here" - a new
+     #1, a cleared browser, a list nobody can parse - means a gold ship. It
+     says nothing at all while the player is not #1, and it stays on this
+     device: the account stores colours, and this is not one. */
+  var GOLD_OFF_KEY = 'skyhook.shipGoldOff';
 
   /* ------------------------------------------------------------- the menu */
 
@@ -90,7 +97,7 @@
    * right word - and NOT a contrast problem. Every old swatch already stood
    * 6.7:1 or more off the sky; what they lacked was SATURATION. Mean OKLCH
    * chroma was 0.139, two entries were practically grey (Hull White 0.016,
-   * Gunmetal 0.055), two pairs were near-twins (Signal Cyan / Ice at OKLab
+   * Gunmetal 0.055), two pairs were near-twins (Cyan / Ice at OKLab
    * distance 0.069, Ion Blue / Nebula 0.088), and Solar sat 0.048 from the
    * champion's gold - close enough to pass for the prize.
    *
@@ -101,7 +108,7 @@
    *
    *                  before   after
    *   mean chroma    0.139    0.193   (0.212 without the one neutral)
-   *   closest pair   0.069    0.111   (Warning Red / Ember)
+   *   closest pair   0.069    0.111   (Mars Red / Ember)
    *   nearest gold   0.048    0.166   (Ember - there is no yellow any more)
    *   min contrast   6.73:1   5.65:1  (still over WCAG AA's 4.5:1 for text)
    *
@@ -110,20 +117,20 @@
    * the floor the old menu was designed around, and the colour now reads as
    * colour instead of as off-white.
    *
-   * Signal Cyan is untouched because it is the DEFAULT and the default ship
+   * Cyan is untouched because it is the DEFAULT and the default ship
    * must stay the ship that shipped. Nova White is the one neutral, kept on
    * purpose: pure white is the strongest thing on a black sky, it just is not
    * a hue. There is no yellow at all - that part of the wheel belongs to the
    * #1 hull. Colours from the old menu are carried onto the new one by
    * RENAMED below, so nobody's ship is reset by this change. */
   var SWATCHES = [
-    { hex: '#35e6ff', name: 'Signal Cyan' },   // the game's own accent - the default
+    { hex: '#35e6ff', name: 'Cyan' },   // the game's own accent - the default
     { hex: '#1a9dff', name: 'Azure' },
     { hex: '#8a72ff', name: 'Ion Blue' },
     { hex: '#c957ff', name: 'Nebula' },
     { hex: '#ff2bd6', name: 'Magenta' },
     { hex: '#ff4d94', name: 'Hot Pink' },
-    { hex: '#ff3b30', name: 'Warning Red' },
+    { hex: '#ff3b30', name: 'Mars Red' },
     { hex: '#ff7a1a', name: 'Ember' },
     { hex: '#a8ff1f', name: 'Acid' },
     { hex: '#1affb0', name: 'Mint' },
@@ -137,13 +144,13 @@
      database runs the same mapping over stored rows (supabase/schema.sql
      section 9), and test/ship.mjs asserts the two lists agree. */
   var RENAMED = {
-    '#8af4ff': '#35e6ff',   // Ice        -> Signal Cyan
+    '#8af4ff': '#35e6ff',   // Ice        -> Cyan
     '#ecf6ff': '#ffffff',   // Hull White -> Nova White
     '#9db4d6': '#1a9dff',   // Gunmetal   -> Azure
     '#7c8cff': '#8a72ff',   // Ion Blue
     '#b98cff': '#c957ff',   // Nebula
     '#ff7edb': '#ff2bd6',   // Magenta
-    '#ff6b7d': '#ff3b30',   // Warning Red
+    '#ff6b7d': '#ff3b30',   // Mars Red
     '#ff9d4d': '#ff7a1a',   // Ember
     '#ffd166': '#ff7a1a',   // Solar      -> Ember
     '#b6ff6a': '#a8ff1f',   // Acid
@@ -190,14 +197,17 @@
   var DEFAULT = '#35e6ff';
   var DEFAULTS = { nose: DEFAULT, window: DEFAULT, body: DEFAULT, fire: DEFAULT };
 
-  /* The crown. Deliberately NOT in SWATCHES: gold is not a colour you pick,
-     it is a colour you earn, and the moment it appears in the menu the thing
-     it signals is worth nothing. Kept clear of 'Solar' (#ffd166) for the same
-     reason - the nearest selectable colour must not be mistakable for it,
-     which test/ship.mjs measures rather than eyeballs. It covers all four
-     parts: a gold hull with somebody's magenta nose is not a crown. */
+  /* The crown. Deliberately NOT in SWATCHES: gold is a colour you earn, and
+     the moment everybody can pick it the thing it signals is worth nothing.
+     Kept clear of every menu colour for the same reason - the nearest one
+     must not be mistakable for it, which test/ship.mjs measures rather than
+     eyeballs.
+
+     It is worn PER PART (Leo, 2026-12-29: the #1 should still be able to edit
+     the ship). That is safe because gold reads against every body on the menu
+     and every chromatic mark reads against gold: test/ship.mjs walks all 16
+     gold mixes over every readable paint. */
   var GOLD = '#ffc21a';
-  var GOLD_PAINT = { nose: GOLD, window: GOLD, body: GOLD, fire: GOLD };
 
   /* ------------------------------------------------------------- helpers */
 
@@ -276,8 +286,8 @@
 
   /* A single hex off the menu becomes the default rather than being painted.
      Note what this also buys: GOLD is not on the menu, so a hand-edited
-     localStorage entry of '#ffc21a' does not survive this function. The crown
-     cannot be stored, only worn. */
+     localStorage entry of '#ffc21a' does not survive this function. Gold
+     cannot be stored as a colour, only worn while #1. */
   function normaliseColour(raw) {
     var h = str(raw);
     if (RENAMED.hasOwnProperty(h)) h = RENAMED[h];
@@ -379,9 +389,13 @@
   var championName = '';     // who is #1, '' when unknown (offline, etc.)
   var myName = '';           // who this player is, '' when signed out
   var forced = false;        // local preview of the crown (tests, ?gold=1)
+  var goldOff = null;        // parts a #1 took off gold, lazily loaded
+  var trial = null;          // picks made in the preview; never saved, never sent
+  var flown = null;          // current()'s answer, rebuilt after every change
   var listeners = [];
 
   function emit() {
+    flown = null;
     var cur = current();
     for (var i = 0; i < listeners.length; i++) {
       /* A broken listener must not take the paint job - or the game - down
@@ -402,29 +416,82 @@
     try { store().set(STORE_KEY, JSON.stringify(load())); } catch (e) { /* ignore */ }
   }
 
-  /* What the renderer asks for: the crown if it is being worn, otherwise the
-     player's own paint. Synchronous, never throws, never waits on anything.
+  /* Player-editable storage, so: known part names only, once each, and
+     anything else is ignored. */
+  function loadGoldOff() {
+    if (goldOff) return goldOff;
+    var raw = null;
+    try { raw = JSON.parse(store().get(GOLD_OFF_KEY, '') || '[]'); } catch (e) { /* ignore */ }
+    if (!Array.isArray(raw)) raw = [];
+    goldOff = PARTS.filter(function (p) { return raw.indexOf(p) >= 0; });
+    return goldOff;
+  }
+
+  function saveGoldOff() {
+    try { store().set(GOLD_OFF_KEY, JSON.stringify(loadGoldOff())); } catch (e) { /* ignore */ }
+  }
+
+  /* Looking at the gold ship without being #1. Its picks go to `trial`, so
+     nothing a preview does can reach storage or the account. */
+  function previewing() { return forced && !champion; }
+
+  /* The colours under the gold, and the parts the gold is off, for whoever
+     is looking: the preview's own copies while previewing, the real ones
+     otherwise. */
+  function ownPaint() { return previewing() && trial ? trial.paint : load(); }
+  function offParts() { return previewing() ? (trial ? trial.off : []) : loadGoldOff(); }
+
+  /* The gold layer over `own`: every part not in `off`. */
+  function gild(own, off) {
+    var p = copy(own);
+    for (var i = 0; i < PARTS.length; i++) {
+      if (off.indexOf(PARTS[i]) < 0) p[PARTS[i]] = GOLD;
+    }
+    return p;
+  }
+
+  /* Write both layers back where they belong for whoever is editing. */
+  function commit(own, off) {
+    if (previewing()) {
+      trial = { paint: own, off: off };
+    } else {
+      if (!same(own, load())) { paint = own; save(); }
+      if (off !== loadGoldOff()) { goldOff = off; saveGoldOff(); }
+    }
+    emit();
+  }
+
+  /* What the renderer asks for: the player's own paint, with gold over it
+     while they are #1. Synchronous, never throws, never waits on anything.
      That is the whole reason the network can be slow or dead without the ship
      failing to draw - see the note on setChampionName.
 
      Returns a shared object on purpose - this runs every frame - and every
-     write REPLACES `paint` rather than mutating it, so a caller holding last
+     write REPLACES it rather than mutating it, so a caller holding last
      frame's answer is holding a still-true snapshot, not a moving target. */
   function current() {
-    return (champion || forced) ? GOLD_PAINT : load();
+    if (!flown) flown = (champion || forced) ? gild(ownPaint(), offParts()) : load();
+    return flown;
   }
+
+  function without(list, p) { return list.filter(function (x) { return x !== p; }); }
 
   /* Why `hex` may not go on `part` given the rest of the current paint, or ''
      when it may. The customiser greys out every swatch this returns a reason
-     for, and set() refuses the same ones - one rule, asked in one place. */
+     for, and set() refuses the same ones - one rule, asked in one place.
+
+     For the #1 a pick has to read twice: on the ship they fly, gold parts and
+     all, and on their own paint underneath, which is the ship they get back. */
   function why(part, hex) {
     if (!isPart(part)) return 'There is no such part.';
-    var h = str(hex);
-    if (h === GOLD) return 'Gold belongs to whoever is #1.';
-    if (!isSwatch(h)) return 'That colour is not on the menu.';
-    var next = copy(load());
-    next[part] = h;
-    var bad = readable(next);
+    var h = str(hex), crowned = champion || forced;
+    if (h === GOLD && !crowned) return 'Gold belongs to whoever is #1.';
+    if (h !== GOLD && !isSwatch(h)) return 'That colour is not on the menu.';
+    var own = copy(ownPaint()), bad = [];
+    if (h !== GOLD) { own[part] = h; bad = readable(own); }
+    if (!bad.length && crowned) {
+      bad = readable(gild(own, h === GOLD ? without(offParts(), part) : offParts().concat(part)));
+    }
     return bad.length ? bad[0].reason : '';
   }
 
@@ -454,6 +521,7 @@
     RENAMED: RENAMED,
     STORE_KEY: STORE_KEY,
     LEGACY_KEY: LEGACY_KEY,
+    GOLD_OFF_KEY: GOLD_OFF_KEY,
 
     rgb: rgb,
     luma: luma,
@@ -465,12 +533,13 @@
     readable: readable,
     why: why,
 
-    /* The paint in use, crown included. This is what js/rocket.js paints. */
+    /* The paint in use, gold included. This is what js/rocket.js paints and
+       what the customiser shows as selected. */
     current: current,
 
-    /* The player's OWN paint, crown excluded - what the customiser shows as
-       selected and what gets persisted. A copy, so the form cannot edit the
-       live paint behind the gate's back. */
+    /* The player's OWN paint, gold excluded - what gets persisted and what a
+       #1 gets back when they lose the top spot. A copy, so the form cannot
+       edit the live paint behind the gate's back. */
     saved: function () { return copy(load()); },
 
     /* The paint as the ACCOUNT should hold it: a part still on the shipped
@@ -487,15 +556,23 @@
 
     /* One part. Returns true if anything actually changed, so callers can
        skip a write and a repaint on a no-op tap; false for a no-op AND for a
-       refusal - why(part, hex) says which. */
+       refusal - why(part, hex) says which. "Changed" is judged on the ship
+       being FLOWN: a #1 picking the colour already under the gold has changed
+       their ship.
+
+       For the #1, a menu colour goes into their own paint AND takes the gold
+       off that part; GOLD puts it back on and leaves the own colour alone. */
     set: function (part, hex) {
       var h = str(hex);
-      if (why(part, h) || load()[part] === h) return false;
-      var next = copy(load());
-      next[part] = h;
-      paint = next;
-      save();
-      emit();
+      if (why(part, h) || current()[part] === h) return false;
+      var next = copy(ownPaint()), off = offParts();
+      if (h === GOLD) {
+        off = without(off, part);
+      } else {
+        next[part] = h;
+        if (champion || forced) off = without(off, part).concat(part);
+      }
+      commit(next, off);
       return true;
     },
 
@@ -510,7 +587,14 @@
       return true;
     },
 
-    reset: function () { return this.setPaint(DEFAULTS); },
+    /* Back to how the ship comes: the shipped default - or, for the #1, gold
+       on every part, with their own colours kept underneath for later. */
+    reset: function () {
+      if (!champion && !forced) return this.setPaint(DEFAULTS);
+      if (!offParts().length) return false;
+      commit(ownPaint(), []);
+      return true;
+    },
 
     isDefault: function () { return same(load(), DEFAULTS); },
 
@@ -549,14 +633,16 @@
 
     /* Wear the crown without being #1. Used by the tests and by the ?gold=1
        escape hatch on staging so the gold ship can be LOOKED at without
-       climbing to the top of a live board first. It does not touch the stored
-       paint and is never persisted, so the worst it can do is show one person
+       climbing to the top of a live board first. Picks made while previewing
+       live in `trial`: they never touch the stored paint or the account and
+       are dropped with the preview, so the worst it can do is show one person
        a gold ship for one page load. See the residual-gap note in
        js/ui_ship.js: this is cosmetic, local, and visible to nobody else. */
     forceChampion: function (on) {
       var next = !!on;
       if (next === forced) return;
       forced = next;
+      trial = null;
       emit();
     },
 
@@ -566,7 +652,7 @@
     onChange: function (fn) { if (typeof fn === 'function') listeners.push(fn); },
 
     /* For the harness: reload from storage as if the page had just opened. */
-    _reload: function () { paint = null; load(); emit(); }
+    _reload: function () { paint = null; goldOff = null; trial = null; load(); emit(); }
   };
 
 }(typeof window !== 'undefined' ? window : this));
