@@ -288,6 +288,14 @@ const STATES = {
   },
   'malformed, a list': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = [1, 2]; return { uid, run }; },
   'malformed, a text': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = '"hello"'; return { uid, run, raw: true }; },
+  /* As text: JSON.stringify would write them as whole numbers again. */
+  'malformed, ticks written as 90.0': async p => {
+    const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = JSON.stringify(run.replay).replace(/"n":(\d+)/, '"n":$1.0'); return { uid, run };
+  },
+  'malformed, a seed written as 90.0': async p => {
+    const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = JSON.stringify(run.replay).replace(/"s":(\d+)/, '"s":$1.0'); return { uid, run };
+  },
+  'malformed, no ticks': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); delete run.replay.n; return { uid, run }; },
   'too_long, over an hour': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); run.replay.n = 432001; return { uid, run }; },
   'too_long, over 24 KB': async p => {
     const uid = await p.user(); const run = play(await p.seed(uid)); run.replay.r = Array(7000).fill(12345); return { uid, run };
@@ -610,6 +618,11 @@ for (const on of [false, true]) {
   check('500,000 ticks a call', some.runs.map(r => r.id).join() === [long[2], long[0]].join(), some.runs.map(r => r.id).join());
   await p.sql(`update public.run_checks set leased_until = null, attempts = 0 where state = 'pending'`);
   check('one run is given out whatever it costs', (await take(long[1], [SK.SIM], 10)).runs.length === 1);
+  await p.sql(`update public.run_checks set leased_until = null, attempts = 0 where state = 'pending'`);
+  /* Rows whose length cannot be read cost a whole call each, however they came to be open. */
+  await p.sql(`update public.scores set replay = jsonb_set(replay, '{n}', '200000.0') where id = any ($1)`, [long]);
+  check('a run of unknown length is given out alone', (await take(long[1])).runs.map(r => r.id).join() === String(long[1]));
+  await p.sql(`update public.scores set replay = jsonb_set(replay, '{n}', '200000') where id = any ($1)`, [long]);
   await p.sql(`update public.run_checks set leased_until = null, attempts = 0 where state = 'pending'`);
   await p.call(long[0]);
   check('a row nobody asks about is settled by somebody else\'s call', (await p.state(long[1])).state === 'mismatch' && (await p.state(long[1])).browser === 'unknown');

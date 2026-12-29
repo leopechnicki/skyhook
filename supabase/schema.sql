@@ -605,7 +605,9 @@ end;
 $$;
 
 -- The state a run starts in. A replay that was left out while saving (section
--- 3b) says why in `dropped`.
+-- 3b) says why in `dropped`. The numbers are read here and by the function, so
+-- they have to be written as the game writes them, in plain digits: JSON also
+-- allows 90.0, which is a whole number to one reader and not to the other.
 create or replace function public.run_check_first(p_replay jsonb)
 returns text
 language sql
@@ -616,6 +618,9 @@ as $$
     when p_replay is null then 'absent'
     when p_replay ? 'dropped' then
       case when p_replay ->> 'dropped' = 'too_long' then 'too_long' else 'malformed' end
+    when coalesce(p_replay ->> 'n',   '') !~ '^[0-9]+$'
+      or coalesce(p_replay ->> 's',   '') !~ '^[0-9]{1,10}$'
+      or coalesce(p_replay ->> 'sim', '') !~ '^[0-9]{1,6}$' then 'malformed'
     else 'pending'
   end;
 $$;
@@ -696,7 +701,7 @@ begin
      limit 40
        for update of c skip locked
   loop
-    cost := case when r.replay ->> 'n' ~ '^[0-9]{1,6}$' then (r.replay ->> 'n')::integer else 0 end;
+    cost := case when r.replay ->> 'n' ~ '^[0-9]{1,6}$' then (r.replay ->> 'n')::integer else p_budget end;
     exit when cost > room and jsonb_array_length(runs) > 0;
     room := room - cost;
     update public.run_checks c

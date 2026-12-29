@@ -200,8 +200,8 @@ the game submits a real run. See *Bot review* below.
 
 A run carries its seed and the moments at which the player let go. The function
 `check-run` plays it again and writes the result into `public.run_checks`. How
-to build and deploy it: `supabase/functions/check-run/README.md`. The board
-works without it; the runs then stay `pending` until it is there.
+to build and deploy it: `supabase/functions/check-run/README.md`. A run is
+saved without it and is checked once it is deployed.
 
 ```sql
 select state, count(*) from public.run_checks group by state order by 2 desc;
