@@ -92,9 +92,13 @@ SKYHOOK is a fully static site -- four JS files, one CSS file, one HTML file. No
 2. Done. No build command needed.
 
 **itch.io:**
-1. Zip the contents of this folder (index.html at the root of the zip).
-2. Upload to [itch.io](https://itch.io) as an HTML game.
+1. `node tools/itch.mjs build --zip skyhook.zip` packs exactly the files the
+   website serves, from the last commit.
+2. Upload it to [itch.io](https://itch.io) as an HTML game.
 3. Set viewport dimensions to 480x880 (the game's logical resolution).
+
+The official page, <https://leopechnicki.itch.io/skyhook>, is kept on the same
+version as skyhookplay.com: see "itch.io" in `docs/DEPLOY.md`.
 
 **Any static host:** Upload `index.html`, `css/`, and `js/` to any web server or CDN. No configuration needed.
 
@@ -207,7 +211,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/ship_access.mjs` | 250 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |
 | `test/signin_button.mjs` | 239 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 547 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
-| `test/stub_backend.mjs` | 163 | Shared page server with a small stand-in backend for browser tests |
+| `test/stub_backend.mjs` | 169 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
 Runtime dependencies: none. The dev dependencies are Playwright (browser tests) and PGlite (the moderation test's in-process Postgres).
