@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from '../scripts/build-check-run.mjs';
 import { browserOf } from '../supabase/functions/check-run/handler.mjs';
-import { loadGame } from '../supabase/functions/check-run/replay.mjs';
+import { loadGame, play as replayed } from '../supabase/functions/check-run/replay.mjs';
 import { playHere } from './player.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,6 +80,27 @@ function play({ seed, ticket = null }, { min = 1, most = Infinity, tut = false, 
   throw new Error('no such run on seed ' + seed);
 }
 const copy = x => JSON.parse(JSON.stringify(x));
+
+/* That run with another last release and the result that belongs to it, or null
+   when no shift by up to three ticks gives a run that ends. */
+function otherEnd(run) {
+  for (const d of [1, -1, 2, -2, 3, -3]) {
+    const other = copy(run), r = other.replay.r;
+    r[r.length - 1] += d;
+    const g = new SK.Game();
+    g.tutorialDone = !other.replay.tut;
+    g.start(other.replay.s);
+    let t = 0;
+    for (let next = 0, at = r[0]; t < 20000 && g.state === 'playing'; t++) {
+      if (t === at) { g.action(); at = ++next < r.length ? t + r[next] : -1; }
+      g._tick();
+    }
+    other.replay.n = t;
+    const end = replayed(SK, other.replay);
+    if (end) return Object.assign(other, { score: end.score, hooks: end.hooks, altitude: end.altitude, duration_ms: end.duration_ms });
+  }
+  return null;
+}
 
 /* The file may reach a live project one statement at a time, and players go on
    saving runs meanwhile: section 3b has to work before section 3d is there. */
@@ -373,12 +394,18 @@ for (const on of [false, true]) {
   const third = await p.save(friend, b);
   await p.call(third.id);
   check('...and another player may have played the same one', (await p.state(third.id)).state === 'clear');
-  const last = copy(b); const changed = await p.user();
-  last.replay.r[last.replay.r.length - 1] += 1;
-  /* Whatever that does to the run, play it to its own end. */
-  const { play: replayed } = await import('../supabase/functions/check-run/replay.mjs');
-  for (let n = 1; n < 6000; n++) { last.replay.n = n; if (n > last.replay.r.reduce((x, y) => x + y, 0)) { const r = replayed(SK, last.replay); if (r) { Object.assign(last, { score: r.score, hooks: r.hooks, altitude: r.altitude, duration_ms: r.duration_ms }); break; } } }
-  const fourth = await p.save(changed, last);
+  /* The same run with its last release a little earlier or later, played to
+     its own end. On some seeds the ship then lands on one more body and the run
+     never ends by itself, so there are several to choose from. */
+  let source = b, last = null;
+  for (let from = 41; !(last = otherEnd(source)); from++) {
+    if (from > 50) throw new Error('no run with another end on ten seeds');
+    source = play((await p.seeds(null, 1, from))[0], { min: 12 });
+  }
+  const first = await p.save(friend, source);
+  await p.call(first.id);
+  check('...a run to compare with is saved', /^(clear|duplicate)$/.test((await p.state(first.id)).state), JSON.stringify(await p.state(first.id)));
+  const fourth = await p.save(await p.user(), last);
   await p.call(fourth.id);
   check('the same run with another last release is still the same run', (await p.state(fourth.id)).state === 'copied', JSON.stringify(await p.state(fourth.id)));
   const x = await p.user(), y = await p.user();
