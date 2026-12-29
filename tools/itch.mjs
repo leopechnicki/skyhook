@@ -23,7 +23,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PRODUCTION = 'https://skyhookplay.com/';
@@ -50,10 +50,11 @@ function source(commit) {
   };
 }
 
-/* The COPY lines of the Dockerfile's `site` stage, as [from, to] pairs. An
-   absolute destination is outside the served folder (that is how the staging
-   overlay gets in and out again). A COPY this cannot read is an error, never a
-   file quietly left out. */
+/* The COPY lines of the Dockerfile's `site` stage, as [from, to] pairs. Only
+   the two shapes it uses are read: `COPY a.html b.png ./` or `./new-name`, and
+   `COPY dir/ ./dir/`. The staging overlay goes to /staging/ and is not served.
+   Anything else stops the build: a line half understood is a file quietly left
+   out. */
 export function copies(dockerfile) {
   const stage = /^FROM\s+\S+\s+AS\s+site\s*$([\s\S]*?)^FROM\s/m.exec(dockerfile.replace(/\r/g, ''));
   if (!stage) throw new Error('Dockerfile: no "site" stage');
@@ -62,10 +63,13 @@ export function copies(dockerfile) {
     if (!/^\s*(COPY|ADD)\b/i.test(line)) continue;
     const words = line.trim().split(/\s+/).slice(1);
     const to = words.pop();
-    if (/^\s*ADD/i.test(line) || !words.length || [...words, to].some(w => /^--|[*?["$]/.test(w))) {
+    if (words.join() === 'staging/' && to === '/staging/') continue;
+    const plain = w => /^\w[\w./-]*$/.test(w) && !w.includes('..');
+    const known = /^\s*COPY\s/.test(line) && words.length && words.every(plain) && /^\.\/(\w|$)/.test(to) && (to === './' || plain(to.slice(2)));
+    const intoFolder = words.length > 1 || words.some(w => w.endsWith('/'));
+    if (!known || (intoFolder && !to.endsWith('/')) || (words.length > 1 && words.some(w => w.endsWith('/')))) {
       throw new Error(`Dockerfile: cannot read "${line.trim()}"`);
     }
-    if (to.startsWith('/')) continue;
     for (const from of words) out.push([from, to]);
   }
   if (!out.length) throw new Error('Dockerfile: the "site" stage copies nothing');
@@ -90,6 +94,8 @@ export function buildPackage(commit) {
       files.set(clean(to.endsWith('/') ? to + path.posix.basename(from) : to), src.read(from));
     }
   }
+  /* Docker puts `COPY a ./js` INSIDE js/ when that is already a folder. */
+  for (const f of files.keys()) for (const g of files.keys()) if (g.startsWith(`${f}/`)) throw new Error(`Dockerfile: ${f} is both a file and a folder`);
   for (const f of internal(src.read('conf/site.conf.template').toString())) files.delete(f);
   files.set(STAMP, stamp(commit === null ? 'unknown' : commit));
   return files;
@@ -109,9 +115,10 @@ export function problems(files) {
     if (!files.has(f)) out.push(`${from}: "${ref}" is not in the package`);
   };
   if (!files.has('index.html')) return ['index.html is not in the package'];
-  const html = files.get('index.html').toString().replace(/<!--[\s\S]*?-->/g, '');
-  for (const m of html.matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) look('index.html', m[1] ?? m[2]);
   for (const [f, body] of files) {
+    if (f.endsWith('.html')) {
+      for (const m of body.toString().matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) look(f, m[1] ?? m[2]);
+    }
     if (!f.endsWith('.css')) continue;
     const css = body.toString().replace(/\/\*[\s\S]*?\*\//g, '');
     for (const m of css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) look(f, m[1]);
@@ -207,7 +214,7 @@ export async function compare({ production = PRODUCTION, itchPage = ITCH_PAGE, p
 
 /* ----------------------------------------------------------- command line */
 
-async function main([cmd, ...rest]) {
+async function main([cmd, ...rest], sites) {
   const opt = {};
   for (let i = 0; i < rest.length; i += 2) {
     if (!/^--(commit|dir|zip|wait)$/.test(rest[i]) || rest[i + 1] === undefined) throw new Error(`cannot read ${rest[i]}`);
@@ -215,7 +222,7 @@ async function main([cmd, ...rest]) {
   }
   if (cmd === 'build') {
     const commit = git('rev-parse', '--verify', `${opt.commit || 'HEAD'}^{commit}`).toString().trim();
-    const files = buildPackage(commit);
+    const files = (sites?.pack || buildPackage)(commit);
     const bad = problems(files);
     if (bad.length) throw new Error(`this package would not work on itch.io:\n  ${bad.join('\n  ')}`);
     if (opt.dir) {
@@ -231,10 +238,11 @@ async function main([cmd, ...rest]) {
     return 0;
   }
   if (cmd === 'check') {
+    if (!/^\d+$/.test(opt.wait ?? '0')) throw new Error(`--wait takes seconds, not "${opt.wait}"`);
     const until = Date.now() + 1000 * Number(opt.wait || 0);
     let r;
     for (;;) {
-      r = await compare();
+      r = await compare(sites);
       if (!r.differs.length || Date.now() >= until) break;
       console.log(`not the same yet (${r.differs.length} differences), looking again in 15 s`);
       await new Promise(done => setTimeout(done, 15000));
@@ -248,7 +256,10 @@ async function main([cmd, ...rest]) {
   throw new Error('usage: node tools/itch.mjs build|check (see the top of this file)');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; },
-    e => { console.error(`ERROR: ${e.message}`); process.exitCode = 2; });
+/* The exit code. `sites` is for the tests; from a shell it is the real two. */
+export const run = (args, sites) => main(args, sites).catch(e => { console.error(`ERROR: ${e.message}`); return 2; });
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = 2;                                        // until run() says otherwise
+  process.exitCode = await run(process.argv.slice(2));
 }
