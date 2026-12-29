@@ -103,9 +103,9 @@
   function paintCollapse() {
     var b = sheet(), g = b.g;
     limb(g);
-    g.fillStyle = shade(g, [[-190, '#04050e'], [-60, '#120a16'], [-6, '#2b1520'], [2, '#4a2026']]);
+    g.fillStyle = shade(g, [[-190, '#04050e'], [-90, '#1a0c17'], [-34, '#3d1a22'], [-10, '#7a3230'], [2, '#b9543f']]);
     g.fill();
-    g.lineWidth = 2; g.strokeStyle = '#d9694a'; g.stroke();
+    g.lineWidth = 2; g.strokeStyle = '#f07f5b'; g.stroke();
     return b.c;
   }
   function paintBreakout() {
@@ -199,11 +199,11 @@
 
   function stageAt(d) { return d > EDGE[0] ? SWELL : d > EDGE[1] ? COLLAPSE : d > EDGE[2] ? BREAKOUT : EJECTA; }
   function topAt(d) {
-    if (d > 0.62) return lerp(800, 846, (d - 0.62) / 0.38);
-    if (d > 0.40) return lerp(772, 800, (d - 0.40) / 0.22);
-    if (d > 0.20) return lerp(742, 772, (d - 0.20) / 0.20);
-    if (d > 0.05) return lerp(706, 742, (d - 0.05) / 0.15);
-    return lerp(640, 706, d / 0.05);
+    if (d > 0.62) return lerp(796, 846, (d - 0.62) / 0.38);
+    if (d > 0.40) return lerp(756, 796, (d - 0.40) / 0.22);
+    if (d > 0.20) return lerp(708, 756, (d - 0.20) / 0.20);
+    if (d > 0.05) return lerp(672, 708, (d - 0.05) / 0.15);
+    return lerp(640, 672, d / 0.05);
   }
 
   /* still() is true when the player asked for reduced motion. */
@@ -599,12 +599,12 @@
     var h = this.hinted, n = this.hintAt;
     if (!h || !n) return;
     var a = Math.min(1, this.hintT / 0.12) * clamp(1 - this.hintOut / RING_FADE, 0, 1);
-    var half = width(ctx, h.s, 20, 800) / 2 + 12;
+    var half = width(ctx, h.s, 22, 800) / 2 + 12;
     var x = clamp(n.x, half, W - half), y = n.y - n.captureR - 16;
     /* A shard or the guide can be right behind the words. */
-    ctx.fillStyle = 'rgba(4,5,14,' + (0.72 * a).toFixed(3) + ')';
+    ctx.fillStyle = 'rgba(4,5,14,' + (0.86 * a).toFixed(3) + ')';
     ctx.fillRect(x - half + 4, y - 21, 2 * half - 8, 28);
-    txt(ctx, h.s, x, y, 20,
+    txt(ctx, h.s, x, y, 22,
       'rgba(' + h.c + ',' + a.toFixed(3) + ')', 'center', 800, 'rgba(' + h.c + ',' + (0.6 * a).toFixed(3) + ')', 14);
   };
 
