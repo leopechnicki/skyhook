@@ -495,8 +495,8 @@ if (has('urgency') || flag('urgency', '')) { compareUrgency(); process.exit(0); 
  *             100 looks over 10 s (5 in 100 for a new player). It sees the
  *             warning, and stops looking 0.8 s after the orbit starts to sink
  *             or the star reaches its last phase, whichever comes first.
- *   unaware   the same player, who never notices either warning. The truth
- *             about a real player lies between these two.
+ *   unaware   the same player, who never notices either warning. We expect
+ *             real players to lie between these two; nobody has measured it.
  *   sitter    stays 5.5 s on every body, just short of the sinking orbit
  *   camper    stays 15 s on every body, whatever happens
  *   idle      never taps
@@ -544,7 +544,9 @@ function compareUrgency() {
   ].filter(([label]) => !flag('only', '') || flag('only', '').split(',').includes(label));
 
   const all = flag('urgency', '') || 'all';
-  const modes = all === 'all' ? ['off', 'star-show', 'star', 'orbit', 'both'] : ['off', ...all.split(',')];
+  const every = ['off', 'star-show', 'star', 'orbit', 'both'];
+  const modes = all === 'all' ? every : ['off', ...all.split(',').filter(m => m !== 'off')];
+  for (const m of modes) if (!every.includes(m)) throw new Error('--urgency: no such version ' + m);
   console.log(`urgency: ${N} runs per cell, ${JSON.stringify(T)}`);
   console.log('median life is Kaplan-Meier; "new" = share of runs the new rule ended; "phases" = median run\n');
   console.log('player       mode        life s    score  score/min   new %   phases   deaths');

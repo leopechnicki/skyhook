@@ -194,7 +194,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
-| `test/balance.mjs` | 697 | Headless difficulty/balance harness (no browser) |
+| `test/balance.mjs` | 699 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |

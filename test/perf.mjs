@@ -46,6 +46,7 @@ const LABEL = flag('label', 'run');
 const JSON_OUT = flag('json', '');
 const HEADED = argv.includes('--headed');
 const URGENCY = flag('urgency', '');
+if (!['', 'off', 'star', 'orbit', 'both'].includes(URGENCY)) throw new Error('--urgency: no such version ' + URGENCY);
 const PAGE = URGENCY ? `urgency-lab.html?mode=${URGENCY}&seed=4242` : '?seed=4242';
 
 const MIME = {
@@ -173,6 +174,7 @@ const SCENE = `
   p.x = made[0].x; p.y = made[0].y - p.r;
   g.camY = -80;
   g.state = 'playing';
+  g.update = function () {};   // main.js keeps calling it; this page only draws
 
   /* js/urgency.js on: its dearest frame. The star half way from one stage into
      the next, so both are drawn, over an orbit that is sinking. */
