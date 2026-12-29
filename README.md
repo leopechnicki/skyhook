@@ -92,9 +92,13 @@ SKYHOOK is a fully static site -- four JS files, one CSS file, one HTML file. No
 2. Done. No build command needed.
 
 **itch.io:**
-1. Zip the contents of this folder (index.html at the root of the zip).
-2. Upload to [itch.io](https://itch.io) as an HTML game.
+1. `node tools/itch.mjs build --zip skyhook.zip` packs exactly the files the
+   website serves, from the last commit.
+2. Upload it to [itch.io](https://itch.io) as an HTML game.
 3. Set viewport dimensions to 480x880 (the game's logical resolution).
+
+The official page, <https://leopechnicki.itch.io/skyhook>, is kept on the same
+version as skyhookplay.com: see "itch.io" in `docs/DEPLOY.md`.
 
 **Any static host:** Upload `index.html`, `css/`, and `js/` to any web server or CDN. No configuration needed.
 

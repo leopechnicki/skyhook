@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image
-        run: docker build -t skyhook:ci .
+        run: docker build --build-arg SKYHOOK_COMMIT="$(git rev-parse HEAD)" -t skyhook:ci .
 
       # SITE_ORIGIN here is DELIBERATELY NOT the value fly.toml sets.
       #
@@ -181,6 +181,20 @@ jobs:
           done
 
           echo "OK: container serves the game, and only the game"
+
+      # tools/itch.mjs works out the itch.io package by reading the Dockerfile.
+      # This is the proof that it read it right: the package and the folder
+      # nginx really serves must be the same files with the same bytes, stamp
+      # included. The .gz copies, nginx's own 50x page and the 404 page are the
+      # web server's, not the game's.
+      - name: The itch.io package is what this container serves
+        run: |
+          set -e
+          docker cp skyhook-ci:/usr/share/nginx/html /tmp/served
+          find /tmp/served -name '*.gz' -delete
+          rm /tmp/served/50x.html /tmp/served/404.html
+          node tools/itch.mjs build --dir /tmp/itch-package
+          diff -r /tmp/served /tmp/itch-package
 
       - name: Container logs
         if: always()
