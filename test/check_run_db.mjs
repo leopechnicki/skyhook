@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from '../scripts/build-check-run.mjs';
 import { browserOf } from '../supabase/functions/check-run/handler.mjs';
-import { loadGame, play as replayed } from '../supabase/functions/check-run/replay.mjs';
+import { loadGame, play as replayed, MAX_TICKS } from '../supabase/functions/check-run/replay.mjs';
 import { playHere } from './player.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -294,6 +294,9 @@ const STATES = {
   },
   'malformed, a seed written as 90.0': async p => {
     const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = JSON.stringify(run.replay).replace(/"s":(\d+)/, '"s":$1.0'); return { uid, run };
+  },
+  'malformed, a gap with a tiny fraction': async p => {
+    const uid = await p.user(); const run = play(await p.seed(uid)); run.replay = JSON.stringify(run.replay).replace(/"r":\[(\d+)/, '"r":[$1.00000000000000000000001'); return { uid, run };
   },
   'malformed, no ticks': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); delete run.replay.n; return { uid, run }; },
   'too_long, over an hour': async p => { const uid = await p.user(); const run = play(await p.seed(uid)); run.replay.n = 432001; return { uid, run }; },
@@ -628,6 +631,20 @@ for (const on of [false, true]) {
   check('a row nobody asks about is settled by somebody else\'s call', (await p.state(long[1])).state === 'mismatch' && (await p.state(long[1])).browser === 'unknown');
   await p.call(long[0]);
   check('...all of them, in time', (await p.sql(`select count(*)::int n from public.run_checks where state = 'pending'`))[0].n === 0);
+
+  /* However long a run says it is, the ones behind it get their turn. */
+  for (const n of [MAX_TICKS, MAX_TICKS + 1, 600000, 1000000, '9'.repeat(400)]) {
+    const who = await p.user();
+    const [a, b, c] = await p.seed(who, 3);
+    const front = play(a); front.replay = JSON.stringify(front.replay).replace(/"n":\d+/, `"n":${n}`);
+    const [x, y] = [await p.save(who, front), await p.save(who, play(b))];
+    const opened = (await p.state(x.id)).state;
+    await p.call((await p.save(who, play(c))).id);
+    await p.call(ids[0]);
+    check(`a run of ${String(n).slice(0, 8)} ticks holds nobody up`, opened === (n === MAX_TICKS ? 'pending' : 'too_long') &&
+      (await p.state(x.id)).state === (n === MAX_TICKS ? 'mismatch' : 'too_long') && (await p.state(y.id)).state === 'clear',
+    JSON.stringify([opened, (await p.state(x.id)).state, (await p.state(y.id)).state]));
+  }
 
   /* Saved while the trigger was not there. */
   await p.sql('alter table public.scores disable trigger scores_check_open_trg');

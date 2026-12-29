@@ -189,7 +189,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/ui_online.js` | 1436 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
 | `js/ui_ship.js` | 638 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
-| `supabase/schema.sql` | 1779 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
+| `supabase/schema.sql` | 1788 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `supabase/functions/check-run/` | - | Plays a saved run again on the game's own code and writes down the result; its README has the build and deploy steps |
 | `scripts/build-check-run.mjs` | 72 | Builds that function into the one file that is deployed |
 | `test/smoke.mjs` | 413 | Playwright end-to-end smoke test |
@@ -203,7 +203,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/botdef.mjs` | 296 | Bot review calibration: the telemetry rules flag the harness bot and pass modelled human play |
 | `test/moderation_db.mjs` | 292 | Admin ban / unban / delete run on a REAL Postgres (PGlite, in-process): non-admins refused, bans hide and block, unban restores, delete removes, all audited |
 | `test/access_db.mjs` | 185 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
-| `test/check_run_db.mjs` | 761 | The run check end to end: the schema on the same in-process Postgres and the built function talking to it |
+| `test/check_run_db.mjs` | 791 | The run check end to end: the schema on the same in-process Postgres and the built function talking to it |
 | `test/ship.mjs` | 751 | Ship paint model: every menu combination readable, gold never stored, the DB allow-list and palette remap match the client |
 | `test/ship_ui.mjs` | 225 | The customiser panel in a real browser |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |

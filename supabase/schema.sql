@@ -607,7 +607,9 @@ $$;
 -- The state a run starts in. A replay that was left out while saving (section
 -- 3b) says why in `dropped`. The numbers are read here and by the function, so
 -- they have to be written as the game writes them, in plain digits: JSON also
--- allows 90.0, which is a whole number to one reader and not to the other.
+-- allows 90.0, which is a whole number to one reader and not to the other. The
+-- hour is MAX_TICKS in supabase/functions/check-run/replay.mjs; a longer run is
+-- settled here, so that every open run fits into a call.
 create or replace function public.run_check_first(p_replay jsonb)
 returns text
 language sql
@@ -621,6 +623,8 @@ as $$
     when coalesce(p_replay ->> 'n',   '') !~ '^[0-9]+$'
       or coalesce(p_replay ->> 's',   '') !~ '^[0-9]{1,10}$'
       or coalesce(p_replay ->> 'sim', '') !~ '^[0-9]{1,6}$' then 'malformed'
+    when jsonb_path_exists(p_replay, '$.r[*] ? (@ != @.floor())') then 'malformed'
+    when (p_replay ->> 'n')::numeric > 432000 then 'too_long'
     else 'pending'
   end;
 $$;
