@@ -1733,8 +1733,9 @@
 
     for (i = 0; i < this.nodes.length; i++) this._drawNode(ctx, this.nodes[i]);
 
-    /* tether */
-    if (p.mode === 'orbit' && p.node) {
+    /* tether. The star can take a ship that is still on it. */
+    var gone = this.urg && (this.state === 'dying' || this.state === 'over');
+    if (p.mode === 'orbit' && p.node && !gone) {
       var n = p.node;
       var tcol = bodyCol(n);
       ctx.strokeStyle = rgba(tcol, (0.28 + this.tetherPulse * 0.5).toFixed(3));
