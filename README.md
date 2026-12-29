@@ -179,10 +179,10 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `css/style.css` | 609 | Layout only (all game visuals are canvas-drawn) |
 | `css/fonts/` | - | [Oxanium](https://github.com/sevmeyer/oxanium) for headings, numbers and buttons, [Barlow](https://github.com/jpt/barlow) for sentences. Cut down to the characters the game writes; SIL Open Font License, texts beside them |
 | `js/utils.js` | 148 | Math helpers, PRNG, localStorage wrapper, particle system, glow sprites |
-| `js/audio.js` | 159 | Fully synthesized audio via Web Audio API (no sample files) |
+| `js/audio.js` | 171 | Fully synthesized audio via Web Audio API (no sample files) |
 | `js/celestial.js` | 955 | Body ART only: planet formation classes, spectral star colours, meteoroid rocks. Sprite-cached, zero physics |
 | `js/rocket.js` | 592 | Player ART only: hull sprite, heading, thruster plume. Sprite-cached, zero physics |
-| `js/game.js` | 2157 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
+| `js/game.js` | 2411 | Core game: celestial bodies, gravity, orbiting, flying, latching, meteoroids, shards, rendering, screen flow (title / playing / paused / game over) |
 | `js/main.js` | 202 | Bootstrap: canvas fitting, input handling (pointer + keyboard), main loop |
 | `js/config.js` | 45 | Supabase project URL + **anon** (public) key. Committed on purpose -- GitHub Pages serves the repo, so an uncommitted config does not exist on the live site. Blank both strings to go offline |
 | `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
@@ -190,11 +190,11 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/ship.js` | 572 | Ship paint model: the swatch menu, the per-part readability rule, the #1 gold crown. No DOM, no network |
 | `js/ui_ship.js` | 574 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
 | `js/urgency.js` | 138 | PROTOTYPE, not loaded by `index.html`: the rules that end a long stay on one body |
-| `js/urgency_view.js` | 586 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
+| `js/urgency_view.js` | 614 | PROTOTYPE: what those rules look and sound like. Art only, never read back by the game |
 | `urgency-lab.html` | 96 | PROTOTYPE: local page with the switch between the versions. No backend, no scores sent, not in any package |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
-| `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
+| `test/balance.mjs` | 686 | Headless difficulty/balance harness (no browser) |
 | `test/world.mjs` | 185 | Golden world-stream gate: proves an art change did not move the simulation |
 | `test/online.mjs` | 1717 | Online layer in a vm sandbox with a scripted fetch: offline default, payloads, auth, and the schema's security rules |
 | `test/leaderboard_ui.mjs` | 1635 | The account layer in a real browser against a mock Supabase -- plus an explicitly config-less build and a dead backend |
@@ -209,7 +209,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/signin_button.mjs` | 175 | The sign-in button on the title and game over: opens the form, starts no run, the parked run is sent, a tap elsewhere retries |
 | `test/screens.mjs` | 542 | Title, pause, game over and both panels at 360x640, 390x844 and 1280x900: button and text sizes, no overlap, DONE always visible, phone or keyboard words, focus on open, the board while loading, empty and offline |
 | `test/urgency.mjs` | 238 | Prototype rules without a browser: off changes nothing, the promised times, fair releases, same run at any frame rate |
-| `test/urgency_lab.mjs` | 212 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
+| `test/urgency_lab.mjs` | 251 | Prototype page in a real browser: the switch, the height limit of the star, reduced motion, no outside request |
 | `test/stub_backend.mjs` | 153 | Shared page server with a small stand-in backend for browser tests |
 | `test/palette_metrics.mjs` | 113 | Measures the palette (chroma, contrast vs sky, pairwise and gold distance) - how the colours were chosen |
 
