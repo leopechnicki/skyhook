@@ -116,7 +116,11 @@ try {
     check('#1: one line says so, and the colours did not move',
       p.crown === 'You are #1. Gold is yours while you stay on top.' && p.crownH <= 32 && Math.abs(p.gridY - y0) <= 2,
       `${p.crown} ${p.crownH} ${y0} -> ${p.gridY}`);
-    check('#1: the line about reaching #1 is gone', (await msg(page)) === 'Pick a part, then its colour.', await msg(page));
+    /* The account may answer a moment after the board does. */
+    await page.waitForFunction(() => /account/.test(document.getElementById('sh-msg').textContent), null, { timeout: 5000 }).catch(() => {});
+    check('#1: the line about reaching #1 is gone, and it says what is kept where',
+      (await msg(page)) === 'Colours save to your account. Gold choices stay on this device.', await msg(page));
+    check('#1: the header says every pick is saved', (await page.textContent('#sh-note')) === 'Saved as you pick', await page.textContent('#sh-note'));
     check('#1: the all-parts button says what it does here', p.reset === 'Paint all gold', p.reset);
     await page.screenshot({ path: path.join(SHOTS, `ship_crown_${size}_gold.png`) });
 
@@ -130,6 +134,9 @@ try {
     check('...and gold goes back on', same(await flown(page), ALL_GOLD) &&
       (await msg(page)) === 'Body: Gold. Your own Cyan is kept.', await msg(page));
     await cell(page, PINK).click();
+    /* Before the reload below, which sends them again anyway. */
+    for (let i = 0; i < 50 && !stub.paints.some(x => x.p_body === PINK); i++) await page.waitForTimeout(50);
+    check('...and his own colour goes to the account at once', stub.paints.some(x => x.p_body === PINK), JSON.stringify(stub.paints));
     await tab(page, 'fire').click();
     await cell(page, MINT).click();
     p = await panel(page);
@@ -194,7 +201,7 @@ try {
 
     /* --- where it is saved: only what is true --- */
     const note = () => page.textContent('#sh-note');
-    check('#1: the header does not promise the account keeps the gold', (await note()) === 'Saved on this device', await note());
+    check('#1: the header does not promise the account keeps the gold', (await note()) === 'Saved as you pick', await note());
 
     /* --- signing out is not losing --- */
     await page.evaluate(() => { window.SK.Online.signOut(); });
@@ -203,7 +210,6 @@ try {
       same(await flown(page), own) && !/not #1/.test(await msg(page)), await msg(page));
 
     check('signed out: saved on this device', (await note()) === 'Saved on this device', await note());
-    check('his colours reached the account', stub.paints.some(x => x.p_body === PINK), JSON.stringify(stub.paints));
     check('gold never did', !JSON.stringify(stub.paints).includes(GOLD), JSON.stringify(stub.paints));
     check('no page errors', page.errors.length === 0, page.errors.join(' | '));
     await context.close();

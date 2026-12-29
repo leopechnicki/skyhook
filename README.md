@@ -188,7 +188,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `js/online.js` | 1491 | Accounts, sessions and score submission over plain `fetch` (no SDK, no CDN script, no build step) |
 | `js/ui_online.js` | 975 | The leaderboard/auth overlay. Inert unless there is a configured backend AND an http(s) origin |
 | `js/ship.js` | 658 | Ship paint model: the swatch menu, the per-part readability rule, the #1's gold, part by part. No DOM, no network |
-| `js/ui_ship.js` | 714 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
+| `js/ui_ship.js` | 726 | The customiser panel - one component, opened from the title, PAUSED and game-over screens |
 | `supabase/schema.sql` | 628 | Tables, RLS policies, plausibility CHECKs, rate-limit and rename triggers, public board view, ship-paint allow-list (+ first-palette remap) |
 | `test/smoke.mjs` | 408 | Playwright end-to-end smoke test |
 | `test/balance.mjs` | 572 | Headless difficulty/balance harness (no browser) |
@@ -200,7 +200,7 @@ later. That is a gate in CI, not an intention -- see `test/leaderboard_ui.mjs`.
 | `test/access_db.mjs` | 184 | Who can read what, on the same in-process Postgres: the board is public, a player reads only their own rows, review data is owner-only, and every request the game makes still works |
 | `test/ship.mjs` | 912 | Ship paint model: every menu combination and every gold mix readable, gold only for the #1 and never stored, the DB allow-list and palette remap match the client |
 | `test/ship_ui.mjs` | 270 | The customiser panel in a real browser |
-| `test/ship_crown.mjs` | 217 | The #1 player's ship in a real browser: repaint a part, put gold back, lose the top spot with the panel open, get it back |
+| `test/ship_crown.mjs` | 223 | The #1 player's ship in a real browser: repaint a part, put gold back, lose the top spot with the panel open, get it back |
 | `test/ship_live.mjs` | 223 | The account round trip against a REAL staging Supabase (sign up, paint, second device, gold/off-menu refused, teardown). Not in CI - needs `SKYHOOK_LIVE_URL`, `SKYHOOK_LIVE_ANON_KEY`, `SKYHOOK_LIVE_DB_URL`; refuses to run against production |
 | `test/staging.mjs` | 507 | Staging isolation (its own Supabase project, never production's) and the deploy rules: production only from `main`, staging only on a manual run of `staging.yml` |
 | `test/ship_access.mjs` | 245 | Customise mid-session: pause and game-over doors, the run frozen to the tick, the paint visible at once |

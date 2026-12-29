@@ -28,13 +28,12 @@
  * THE RESIDUAL GAP, STATED PLAINLY
  * --------------------------------
  * "Am I #1?" is answered from the PUBLIC leaderboard read, in the client. A
- * player with devtools can call SK.Ship.forceChampion(true) - or just load
- * ?gold=1 - and paint their own rocket gold. Nothing stops that and nothing
- * here pretends otherwise. It is cosmetic and local: SKYHOOK renders one
- * ship, the player's own, and no other player ever sees it. There is no
- * server-side claim to forge because gold is never transmitted; which parts a
- * #1 keeps gold is a note in their own browser and means nothing without the
- * top spot.
+ * player with devtools can call SK.Ship.forceChampion(true) and paint their
+ * own rocket gold. Nothing stops that and nothing here pretends otherwise.
+ * It is cosmetic and local: SKYHOOK renders one ship, the player's own, and
+ * no other player ever sees it. There is no server-side claim to forge
+ * because gold is never transmitted; which parts a #1 keeps gold is a note
+ * in their own browser and means nothing without the top spot.
  * If ships ever become visible to other players, the crown must move to a
  * signed claim from the server and this note is the place that says so.
  *
@@ -85,6 +84,7 @@
   var goldCell = null;       // locked unless this player is #1
   var wasCrowned = false;    // was the crown real at the last repaint?
   var synced = false;        // did the account last answer about the ship?
+  var resting = true;        // is the line under the grid the one nobody asked for?
 
   /* Exact names: a substring test would let any host that contains one in. */
   var PREVIEW_HOSTS = ['localhost', '127.0.0.1', 'skyhook-staging.fly.dev'];
@@ -300,10 +300,19 @@
   /* `kind` is only the look: 'ok' for a pick that took, 'lock' for gold that is
      not theirs. */
   function message(s, kind) {
+    resting = !s;
     el['sh-msg'].setAttribute('data-kind', kind || '');
     /* The gold cell lights up while the line is about it. */
     setClass(goldCell.node, 'is-told', kind === 'lock');
-    el['sh-msg'].textContent = s || 'Pick a part, then its colour.';
+    el['sh-msg'].textContent = s || restingLine();
+  }
+
+  /* The #1 has two things to keep and they go to two places, so the line says
+     which goes where - but only while both are true. */
+  function restingLine() {
+    return SK.Ship.isCrowned() && synced && lasts()
+      ? 'Colours save to your account. Gold choices stay on this device.'
+      : 'Pick a part, then its colour.';
   }
   function preview() { return SK.Ship.isChampion() && !SK.Ship.isCrowned(); }
 
@@ -329,11 +338,13 @@
   function lasts() { return !preview() && !(SK.Store && SK.Store.persistent === false); }
 
   /* DONE only closes: every pick is saved as it is made, so the header says so.
-     "To your account" only once the account has answered, and not for the #1:
-     which parts they keep gold is noted in this browser only. */
+     "To your account" only once the account has answered, and not for the #1,
+     whose gold stays in this browser: restingLine() tells them the rest. */
   function savedWhere() {
     if (preview()) return 'Not saved';
-    return synced && nameOfPlayer() && !SK.Ship.isChampion() ? 'Saved to your account' : lasts() ? 'Saved on this device' : 'This browser blocks saving';
+    if (synced && nameOfPlayer() && !SK.Ship.isCrowned()) return 'Saved to your account';
+    if (!lasts()) return 'This browser blocks saving';
+    return SK.Ship.isCrowned() ? 'Saved as you pick' : 'Saved on this device';
   }
 
   function nameOfPlayer() {
@@ -407,6 +418,7 @@
   function noteSynced(yes) {
     synced = !!yes;
     el['sh-note'].textContent = savedWhere();
+    if (resting) message('');
   }
 
   function pullFromAccount() {
